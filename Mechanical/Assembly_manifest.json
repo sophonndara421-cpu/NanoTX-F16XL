@@ -1,0 +1,321 @@
+{
+  "units": "mm",
+  "board_translation_mm": [
+    -167.9,
+    134.66,
+    3
+  ],
+  "top_translation_mm": [
+    126.439,
+    8.9,
+    0
+  ],
+  "parts": [
+    {
+      "name": "original_bottom_shell",
+      "confidence": "source mesh; registration inferred",
+      "bounds_mm": [
+        [
+          -81.61100006103516,
+          28.700000762939453,
+          -5.924914828507252e-14
+        ],
+        [
+          -0.800000011920929,
+          61.5,
+          12.399999618530273
+        ]
+      ],
+      "triangles": 10742
+    },
+    {
+      "name": "original_top_shell_registered",
+      "confidence": "source mesh; translation inferred by bounds",
+      "bounds_mm": [
+        [
+          -81.58742822265626,
+          28.767578506469725,
+          11.402999877929688
+        ],
+        [
+          -0.8225814208984445,
+          61.432421112060545,
+          21.000999450683594
+        ]
+      ],
+      "triangles": 7682
+    },
+    {
+      "name": "actual_bare_board_registered",
+      "confidence": "source mesh; placement inferred",
+      "bounds_mm": [
+        [
+          -79.10116000000001,
+          32.349599999999995,
+          3.0
+        ],
+        [
+          -3.3951000000000136,
+          57.84988,
+          4.51
+        ]
+      ],
+      "triangles": 7036
+    },
+    {
+      "name": "original_spacer",
+      "confidence": "source mesh",
+      "bounds_mm": [
+        [
+          -48.70000076293945,
+          30.899999618530273,
+          4.510000228881836
+        ],
+        [
+          -33.900001525878906,
+          54.70000076293945,
+          12.199999809265137
+        ]
+      ],
+      "triangles": 28
+    },
+    {
+      "name": "RS13_PS5_TMR_right_body_ENVELOPE",
+      "confidence": "approximate body; footprint XY only",
+      "bounds_mm": [
+        [
+          -23.775000000000016,
+          37.535,
+          4.510000000000001
+        ],
+        [
+          -10.625000000000018,
+          50.685,
+          16.61
+        ]
+      ],
+      "triangles": 12
+    },
+    {
+      "name": "RS13_right_sensor_ENVELOPES",
+      "confidence": "approximate PS5 sensor regions; not vendor CAD",
+      "bounds_mm": [
+        [
+          -21.500000000000018,
+          33.31,
+          4.800000000000001
+        ],
+        [
+          -7.775000000000017,
+          48.11,
+          13.8
+        ]
+      ],
+      "triangles": 24
+    },
+    {
+      "name": "RS13_right_shaft_ENVELOPE",
+      "confidence": "neutral-position shaft; approximate",
+      "bounds_mm": [
+        [
+          -19.500000000000018,
+          41.81,
+          14.5
+        ],
+        [
+          -14.900000000000016,
+          46.41,
+          26.1
+        ]
+      ],
+      "triangles": 192
+    },
+    {
+      "name": "RS13_PS5_TMR_left_body_ENVELOPE",
+      "confidence": "approximate body; footprint XY only",
+      "bounds_mm": [
+        [
+          -71.72500000000001,
+          37.43499999999999,
+          4.510000000000001
+        ],
+        [
+          -58.575,
+          50.584999999999994,
+          16.61
+        ]
+      ],
+      "triangles": 12
+    },
+    {
+      "name": "RS13_left_sensor_ENVELOPES",
+      "confidence": "approximate PS5 sensor regions; not vendor CAD",
+      "bounds_mm": [
+        [
+          -74.575,
+          40.00999999999999,
+          4.800000000000001
+        ],
+        [
+          -60.85000000000001,
+          54.80999999999999,
+          13.8
+        ]
+      ],
+      "triangles": 24
+    },
+    {
+      "name": "RS13_left_shaft_ENVELOPE",
+      "confidence": "neutral-position shaft; approximate",
+      "bounds_mm": [
+        [
+          -67.45,
+          41.709999999999994,
+          14.5
+        ],
+        [
+          -62.85000000000001,
+          46.30999999999999,
+          26.1
+        ]
+      ],
+      "triangles": 192
+    },
+    {
+      "name": "Cyclone_nano_RX_as_TX_ENVELOPE",
+      "confidence": "PCB footprint XY; approximate populated height",
+      "bounds_mm": [
+        [
+          -44.80000000000002,
+          40.46,
+          4.65
+        ],
+        [
+          -33.600000000000016,
+          58.660000000000004,
+          8.15
+        ]
+      ],
+      "triangles": 12
+    },
+    {
+      "name": "TPS63802_MODULE_ENVELOPE",
+      "confidence": "PCB footprint XY; approximate populated height",
+      "bounds_mm": [
+        [
+          -46.50000000000001,
+          32.36,
+          4.65
+        ],
+        [
+          -36.20000000000001,
+          39.959999999999994,
+          8.15
+        ]
+      ],
+      "triangles": 12
+    },
+    {
+      "name": "ESP32_C3_OLED_PCB_ENVELOPE",
+      "confidence": "footprint XY; approximate PCB and stack height",
+      "bounds_mm": [
+        [
+          -51.39,
+          32.53999999999999,
+          12.2
+        ],
+        [
+          -31.39,
+          57.53999999999999,
+          13.8
+        ]
+      ],
+      "triangles": 12
+    },
+    {
+      "name": "OLED_carrier_ENVELOPE",
+      "confidence": "photo/window-informed only; no exact display CAD",
+      "bounds_mm": [
+        [
+          -47.39,
+          44.099999999999994,
+          13.799999999999999
+        ],
+        [
+          -35.39,
+          55.099999999999994,
+          16.9
+        ]
+      ],
+      "triangles": 12
+    },
+    {
+      "name": "OLED_active_face_ENVELOPE",
+      "confidence": "approximate active face centered toward source window",
+      "bounds_mm": [
+        [
+          -46.39,
+          46.599999999999994,
+          16.9
+        ],
+        [
+          -36.39,
+          52.599999999999994,
+          17.1
+        ]
+      ],
+      "triangles": 12
+    },
+    {
+      "name": "USB_C_ENVELOPE",
+      "confidence": "footprint position and width; approximate depth/height",
+      "bounds_mm": [
+        [
+          -45.89,
+          28.039999999999992,
+          13.5
+        ],
+        [
+          -36.89,
+          35.03999999999999,
+          16.5
+        ]
+      ],
+      "triangles": 12
+    },
+    {
+      "name": "R1_10K_existing_ENVELOPE",
+      "confidence": "existing axial DIN0204 footprint; approximate leads omitted",
+      "bounds_mm": [
+        [
+          -28.700000000000006,
+          47.96000000000001,
+          4.61
+        ],
+        [
+          -27.100000000000005,
+          51.56,
+          6.21
+        ]
+      ],
+      "triangles": 12
+    },
+    {
+      "name": "R2_20K_existing_ENVELOPE",
+      "confidence": "existing axial DIN0204 footprint; approximate leads omitted",
+      "bounds_mm": [
+        [
+          -28.700000000000006,
+          40.06,
+          4.61
+        ],
+        [
+          -27.100000000000005,
+          43.66,
+          6.21
+        ]
+      ],
+      "triangles": 12
+    }
+  ]
+}

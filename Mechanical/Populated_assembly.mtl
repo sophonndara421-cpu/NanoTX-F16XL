@@ -1,0 +1,125 @@
+newmtl original_bottom_shell
+Kd 0.5098 0.5725 0.6196
+Ka 0.12 0.12 0.12
+Ks 0.08 0.08 0.08
+Ns 15
+d 1
+
+newmtl original_top_shell_registered
+Kd 0.7373 0.7843 0.8157
+Ka 0.12 0.12 0.12
+Ks 0.08 0.08 0.08
+Ns 15
+d 1
+
+newmtl actual_bare_board_registered
+Kd 0.1490 0.4824 0.3373
+Ka 0.12 0.12 0.12
+Ks 0.08 0.08 0.08
+Ns 15
+d 1
+
+newmtl original_spacer
+Kd 0.7333 0.6510 0.4706
+Ka 0.12 0.12 0.12
+Ks 0.08 0.08 0.08
+Ns 15
+d 1
+
+newmtl RS13_PS5_TMR_right_body_ENVELOPE
+Kd 0.6824 0.7216 0.7490
+Ka 0.12 0.12 0.12
+Ks 0.08 0.08 0.08
+Ns 15
+d 1
+
+newmtl RS13_right_sensor_ENVELOPES
+Kd 0.8471 0.5922 0.1608
+Ka 0.12 0.12 0.12
+Ks 0.08 0.08 0.08
+Ns 15
+d 1
+
+newmtl RS13_right_shaft_ENVELOPE
+Kd 0.3137 0.3647 0.4078
+Ka 0.12 0.12 0.12
+Ks 0.08 0.08 0.08
+Ns 15
+d 1
+
+newmtl RS13_PS5_TMR_left_body_ENVELOPE
+Kd 0.6824 0.7216 0.7490
+Ka 0.12 0.12 0.12
+Ks 0.08 0.08 0.08
+Ns 15
+d 1
+
+newmtl RS13_left_sensor_ENVELOPES
+Kd 0.8471 0.5922 0.1608
+Ka 0.12 0.12 0.12
+Ks 0.08 0.08 0.08
+Ns 15
+d 1
+
+newmtl RS13_left_shaft_ENVELOPE
+Kd 0.3137 0.3647 0.4078
+Ka 0.12 0.12 0.12
+Ks 0.08 0.08 0.08
+Ns 15
+d 1
+
+newmtl Cyclone_nano_RX_as_TX_ENVELOPE
+Kd 0.2157 0.4902 0.6667
+Ka 0.12 0.12 0.12
+Ks 0.08 0.08 0.08
+Ns 15
+d 1
+
+newmtl TPS63802_MODULE_ENVELOPE
+Kd 0.7922 0.4000 0.3255
+Ka 0.12 0.12 0.12
+Ks 0.08 0.08 0.08
+Ns 15
+d 1
+
+newmtl ESP32_C3_OLED_PCB_ENVELOPE
+Kd 0.4431 0.3137 0.6118
+Ka 0.12 0.12 0.12
+Ks 0.08 0.08 0.08
+Ns 15
+d 1
+
+newmtl OLED_carrier_ENVELOPE
+Kd 0.1569 0.2039 0.2627
+Ka 0.12 0.12 0.12
+Ks 0.08 0.08 0.08
+Ns 15
+d 1
+
+newmtl OLED_active_face_ENVELOPE
+Kd 0.0824 0.1725 0.2431
+Ka 0.12 0.12 0.12
+Ks 0.08 0.08 0.08
+Ns 15
+d 1
+
+newmtl USB_C_ENVELOPE
+Kd 0.8078 0.8431 0.8549
+Ka 0.12 0.12 0.12
+Ks 0.08 0.08 0.08
+Ns 15
+d 1
+
+newmtl R1_10K_existing_ENVELOPE
+Kd 0.8627 0.7451 0.5255
+Ka 0.12 0.12 0.12
+Ks 0.08 0.08 0.08
+Ns 15
+d 1
+
+newmtl R2_20K_existing_ENVELOPE
+Kd 0.8627 0.7451 0.5255
+Ka 0.12 0.12 0.12
+Ks 0.08 0.08 0.08
+Ns 15
+d 1

@@ -1,0 +1,38 @@
+/*
+ * This file is part of ESP32C3-TX
+ *
+ * ESP32C3-TX is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * ESP32C3-TX is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ * <http://www.gnu.org/licenses/>.
+ */
+#pragma once
+
+// UART0 (Serial0), non-inverted full duplex. Names are from the C3 side.
+#define ELRS_TX   21
+#define ELRS_RX   20
+
+// pins that used for the Joystick
+const uint8_t STICK_RIGHT_X  = 0;
+const uint8_t STICK_RIGHT_Y = 1;
+const uint8_t STICK_LEFT_Y = 3;
+const uint8_t STICK_LEFT_X   = 4;
+const uint8_t ANALOG_PIN_VOLTAGE  = 2;
+
+// pins that used for the switch
+const uint8_t DIGITAL_PIN_SWITCH_ARM =  7;  // Arm switch
+const uint8_t DIGITAL_PIN_SWITCH_AUX2 = 10; //
+const uint8_t DIGITAL_PIN_BUTTON = 9;
+// pins that used for output
+const uint8_t DIGITAL_PIN_LED =    8;  
+const bool PIN_LED_LOW_ILLUM  =    true;
+
+// pins used for OLED
+const uint8_t I2C_SCL_OLED = 6;
+const uint8_t I2C_SDA_OLED = 5;

@@ -1,0 +1,37 @@
+{
+  "Populated_assembly.stl": {
+    "triangles": 26040,
+    "nonfinite": 0,
+    "degenerate_triangles": 0,
+    "edges_count_not_2_after_5dp_weld": 1,
+    "dimensions_mm": [
+      80.81099700927734,
+      33.459999084472656,
+      26.100000381469727
+    ]
+  },
+  "Bare_board_registered.stl": {
+    "triangles": 7036,
+    "nonfinite": 0,
+    "degenerate_triangles": 0,
+    "edges_count_not_2_after_5dp_weld": 0,
+    "dimensions_mm": [
+      75.7060546875,
+      25.50027847290039,
+      1.510000228881836
+    ]
+  },
+  "RS13_body_fit_gauge_13p35_13p55_13p75.stl": {
+    "triangles": 96,
+    "nonfinite": 0,
+    "degenerate_triangles": 0,
+    "edges_count_not_2_after_5dp_weld": 0,
+    "dimensions_mm": [
+      65.55000305175781,
+      19.75,
+      2.0
+    ]
+  },
+  "actual_bare_board_byte_copy": true,
+  "original_meshes_byte_identical": true
+}
