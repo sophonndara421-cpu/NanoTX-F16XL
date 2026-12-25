@@ -20,7 +20,7 @@ A pocket-sized ExpressLRS transmitter for the ESP32-C3 with a 0.42" OLED, built 
 bash tests/run.sh
 
 # Target build: Arduino IDE 2.x
-#   1. Boards Manager: install "esp32 by Espressif Systems" (3.2.0 tested)
+#   1. Boards Manager: install "esp32 by Espressif Systems" (3.3.11 tested)
 #   2. Library Manager: install U8g2 (2.36.19 tested)
 #   3. Open ESP32C3-TX.ino  (from a git checkout, copy the root sketch and
 #      all .h/.cpp files into a folder named ESP32C3-TX first)

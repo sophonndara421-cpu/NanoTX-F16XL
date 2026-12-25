@@ -1,4 +1,5 @@
-/* NanoTX F-16XL | dbloemhard ESP32C3-TX, derived from kkbin505 SimpleTX
+/* NanoTX F-16XL — ESP32-C3 ELRS handset firmware.
+ * Derived from dbloemhard's ESP32C3-TX, itself from kkbin505's SimpleTX.
  * GPL-3.0-or-later. See LICENSE. No warranty. Bench validation required.
  * Arduino ESP32-C3, USB CDC On Boot Enabled, U8g2. No BLE on this profile.
  */
@@ -85,7 +86,7 @@ void radioTask(void*) {
             radio.crsfSendQueuedCommand(); // extra short config packet, never replaces RC
         }
         radio.crsfReadTelemetry();
-        while(radio.telemetryQueue.pop(cmd))if(xQueueSend(responses,&cmd,0)!=pdTRUE)++dropsResponses;
+        while(radio.telemetryQueue.pop(cmd))if(xQueueSend(responses,&cmd,0)!=pdTRUE)dropsResponses=dropsResponses+1;
         uint32_t period=radio.crsfNextInterval();
         due=flight::advance(due,now,period,missed);
         Report r{radio.linkStats,radio.rxBattery,radio.crcErrorCount,missed,peakLate,
@@ -376,7 +377,7 @@ void loop(){
         crsfPacket pkt{};
         if(xQueueReceive(responses,&pkt,0)==pdTRUE)mirror.telemetryQueue.push(pkt.data,pkt.length);
         elrs.update(currentScreen==ELRS_MENU);
-        if(mirror.commandQueue.pop(pkt)){if(xQueueSend(commands,&pkt,0)!=pdTRUE)++dropsCommands;}
+        if(mirror.commandQueue.pop(pkt)){if(xQueueSend(commands,&pkt,0)!=pdTRUE)dropsCommands=dropsCommands+1;}
     }
     bool warn=!state.telemetry || !state.link.uplinkLQ || (txV>1 && txV<WARNING_VOLTAGE) ||
               (state.battery.active && state.battery.voltageV>9 && state.battery.voltageV<14.0f);

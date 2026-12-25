@@ -1,17 +1,17 @@
 # NanoTX for the F-16XL: build and commissioning guide
 
-**Bench release · 23 December 2026 · Arduino ESP32-C3 · dbloemhard PCB**
-For Sudu Lui’s RS13 TMR handset, Cyclone 2.4 GHz RX-as-TX, RadioMaster ER6 PWM receiver and m0nke7 50 mm F-16XL. Based on `dbloemhard/ESP32_Transmitter_for_ELRS` at `bb377a2`, local branch `manus/elrs-compat-hardening` [1].
+**NanoTX F-16XL bench release · 25 December 2026 · Arduino ESP32-C3**
+For Sudu Lui’s RS13 TMR handset, Cyclone 2.4 GHz RX-as-TX, RadioMaster ER6 PWM receiver and m0nke7 50 mm F-16XL. The firmware is a rebuild of `dbloemhard/ESP32_Transmitter_for_ELRS` at `bb377a2` [1] — see `PROVENANCE.md` for the full lineage.
 
 **Keep the ER6 firmware for now.** Read its version before choosing the Cyclone firmware. You will upload the Arduino sketch to the ESP32-C3 separately. Do not flash a guessed Cyclone target. Do not connect a live EDF for setup.
 
-**This is not a flight clearance.** The complete sketch compiled for both OLED variants and passed the software tests in §9. No actual handset, receiver, RF link, servo, ESC, printed case or airframe was tested. At the stated 730 g dry plus 180 g pack, the aircraft is about **910 g**, more than the provisional 900 gf fan figure. The designer calls for thrust greater than aircraft weight. Do not launch on these estimates. See §7.
+**This is not a flight clearance.** The complete sketch compiled for the supplied 72×40 ER panel and passed the software tests in §9. No actual handset, receiver, RF link, servo, ESC, printed case or airframe was tested. At the stated 730 g dry plus 180 g pack, the aircraft is about **910 g**, more than the provisional 900 gf fan figure. The designer calls for thrust greater than aircraft weight. Do not launch on these estimates. See §7.
 
 ## 1. On the bench: identify the three boards first
 
 | Device | What runs on it | What to do |
 |---|---|---|
-| ESP32-C3 with 0.42-inch OLED | This Arduino sketch: sticks, controls, display, CRSF | Upload `ESP32C3-TX/ESP32C3-TX.ino` from the source ZIP. |
+| ESP32-C3 with 0.42-inch OLED | This Arduino sketch: sticks, controls, display, CRSF | Upload `ESP32C3-TX/ESP32C3-TX.ino` from the downloaded source. |
 | Cyclone nano receiver inside the handset | ExpressLRS **transmitter** firmware, built for its actual receiver hardware | Identify it in its original state, then use RX-as-TX, internal full duplex. Skip reflashing if already correct and compatible. |
 | RadioMaster ER6 aboard the plane | ExpressLRS **receiver** firmware producing PWM | Keep compatible stock firmware. Configure binding, PWM and failsafe, then verify after restart. Never upload the handset sketch or RX-as-TX firmware here. |
 
@@ -71,10 +71,10 @@ No extra active component or PCB redesign is required by this software. Start wi
 
 ## 3. Upload the Arduino sketch
 
-1. Extract the source ZIP on a computer. Keep `ESP32C3-TX/ESP32C3-TX.ino` together with all adjacent `.h` and `.cpp` files. Open the `.ino` in Arduino IDE 2. From a Git checkout instead, copy the root sketch, all root `.cpp` and `.h` files and `LICENSE` into a folder named `ESP32C3-TX` first.
-2. Install **esp32 by Espressif Systems 3.2.0** in Boards Manager and **U8g2 2.36.19** in Library Manager. These are the tested versions. No PlatformIO, BLE Gamepad, NimBLE or Lua runtime is needed. Ignore the original `Assets` binary and older BLE build instructions.
+1. From the downloaded source, keep `ESP32C3-TX/ESP32C3-TX.ino` together with all adjacent `.h` and `.cpp` files. Open the `.ino` in Arduino IDE 2. From a Git checkout instead, copy the root sketch, all root `.cpp` and `.h` files and `LICENSE` into a folder named `ESP32C3-TX` first.
+2. Install **esp32 by Espressif Systems 3.3.11** in Boards Manager and **U8g2 2.36.19** in Library Manager. These are the tested versions. No PlatformIO, BLE Gamepad, NimBLE or Lua runtime is needed.
 3. Select **ESP32C3 Dev Module**, the correct USB port and **Tools → USB CDC On Boot → Enabled**. Use a USB data cable with the flight pack disconnected. Verify, then upload to the **C3 only**. If the board needs manual download mode, hold BOOT, tap RESET, release BOOT, select the new port and upload; then boot normally with buttons released.
-4. Expect **DISARMED**. A blank, displaced or garbled display is a stop condition. Verify board/pins first. In `oled.h` leave only `OLED_OPTION_1` enabled for the 72×40 ER driver. For a compatible offset controller, comment that line and enable only `OLED_OPTION_2` for 128×64 with X=30, Y=12; rebuild. Both versions keep a 72×40 interface.
+4. Expect **DISARMED**. A blank, displaced or garbled display is a stop condition. Verify board/pins first — a garbled image means the panel is the wrong variant for the supplied `SSD1306_72X40_ER` driver; swap the module rather than rebuilding.
 5. The profile uses new NVS keys `f16xl_v1` for settings and `nano_cal1/axes` for calibration. It does not trust old calibrations. Recheck stored values after reboot. Recalibrate after changing sensors, caps, enclosure limits or supply arrangements.
 
 ## 4. Calibrate and learn the controls
@@ -239,10 +239,9 @@ The CRSFShot feedback path uses `0x3A` RADIO_ID, destination `0xEA`, source `0xE
 
 | Tested build | Flash used / 1,310,720 B | Global RAM / 327,680 B | Static remainder |
 |---|---:|---:|---:|
-| `OLED_OPTION_1`, 72×40, supplied | 400,588 B (30%) | 128,568 B (39%) | 199,112 B |
-| `OLED_OPTION_2`, 128×64 offset | 400,722 B (30%) | 129,240 B (39%) | 198,440 B |
+| Supplied 72×40 ER panel, current source | 421,928 B (32%) | 102,616 B (31%) | 225,064 B |
 
-Arduino CLI 1.6.1, Espressif ESP32 core 3.2.0, RISC-V GCC 14.2.0, U8g2 2.36.19. These are actual target compiles, not hardware execution. Static remainder must also support tasks, stack, queues and heap. From the extracted source package on a development computer with those tools installed:
+Arduino CLI 1.5.1, Espressif ESP32 core 3.3.11, RISC-V GCC 14.2.0, U8g2 2.36.19. These are actual target compiles, not hardware execution. Static remainder must also support tasks, stack, queues and heap. From the source checkout on a development computer with those tools installed:
 
 ```sh
 arduino-cli compile -j 6 -b esp32:esp32:esp32c3:CDCOnBoot=cdc ESP32C3-TX

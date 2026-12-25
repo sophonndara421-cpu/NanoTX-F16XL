@@ -126,7 +126,7 @@ void replay(const char *path){
     auto &m=e.txModule.params;
     assert(e.ready() && m.paramCount==21 && count==27 && m[1].choicesCount==10);
     assert(!strcmp(m[20].label,"3.6.3 ISM2G4") && m[13].choicesCount==22 && m[1].type==CRSF_TEXT_SELECTION);
-    printf("PASS dbloemhard ELRS 3.6.3 replay: %d frames, %d menu slots including multichunk choices\n",count,m.paramCount);
+    printf("PASS ELRS 3.6.3 replay: %d frames, %d menu slots including multichunk choices\n",count,m.paramCount);
 }
 void profilesTest(){
     Handset h{};h.loadGlobalSettings(true);auto &s=h.globalSettings;
