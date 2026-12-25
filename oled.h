@@ -23,44 +23,24 @@
 #include "params.h"
 #include <U8g2lib.h>
 
-// Two options for the OLED definition.
-// The ESP32-C3 comes with different OLED screens depending on the seller. If your screen shows garbled or offset,
-// try OLED_OPTION_2 (add "//" at the start of the line for OLED_OPTION_1 and remove "//" from the start of OLED_OPTION_2).
-// Alternatively, you can edit the offsets on their own
-#define OLED_OPTION_1
-//#define OLED_OPTION_2
-
-// Exactly one OLED option must be enabled. Fail the build with a clear message otherwise.
-#if defined(OLED_OPTION_1) && defined(OLED_OPTION_2)
-#error "oled.h: both OLED_OPTION_1 and OLED_OPTION_2 are defined. Enable exactly one (OLED_OPTION_1 is the default)."
-#elif !defined(OLED_OPTION_1) && !defined(OLED_OPTION_2)
-#error "oled.h: neither OLED_OPTION_1 nor OLED_OPTION_2 is defined. Enable exactly one (OLED_OPTION_1 is the default)."
-#endif
-
-#ifdef OLED_OPTION_1
+// NanoTX hardware: 0.42" 72x40 SSD1306 "ER" panel on the shared I2C pins.
+// Some sellers ship a 128x64 controller with the visible area offset; if your
+// screen shows a garbled or displaced image, the panel is the wrong variant —
+// swap the module rather than rebuilding for a different driver.
 extern U8G2_SSD1306_72X40_ER_F_HW_I2C display;
- //----- OLED Screen setup  -------------------
+//----- OLED Screen setup  -------------------
 const int OLED_X_OFFSET = 0; // Standard alignment for 0.42" 72x40 on 128px space
 const int OLED_Y_OFFSET = 0; // Adjusted to shift the 40px matrix vertically if needed
-#endif
-#ifdef OLED_OPTION_2
-extern U8G2_SSD1306_128X64_NONAME_F_HW_I2C display;
- //----- OLED Screen setup  -------------------
-const int OLED_X_OFFSET = 30; // Visible 72x40 area starts at X=30 in the 128x64 controller buffer
-const int OLED_Y_OFFSET = 12; // Visible 72x40 area starts at Y=12 in the 128x64 controller buffer
-#endif
 const int OLED_WIDTH = 72;
 const int OLED_HEIGHT = 40;
 
 enum displayState {MAIN_PAGE, ELRS_STATS, ELRS_MENU, CHANNEL_OUTPUTS, CHANNEL_MENU, DIAGNOSTICS, MODEL_FINDER, CALIBRATION};
 extern displayState currentScreen;
-extern displayState lastScreen;
 enum menuMode { MENU_BROWSE, MENU_EDIT };
 extern menuMode menuState;
 
 void initDisplay();
 void drawBootLogo();
-void clearScreen();
 void nextScreen();
 
 // Double-buffered display path: draw into `display` (loop task), hand the finished
@@ -88,10 +68,8 @@ void animateEditValue(const ParamCollection& menu);
 void drawScrollingPopupText(const char* text, int textX, int textY, int displayAreaWidth);
 void drawPopup(const ParamCollection& menu);
 int  navigateMenu(ParamCollection &menu, uint8_t direction);
-void handleNavigation(int navigate, Handset& handset, ELRS& elrs, bool& toggleBtJoystick, bool& startCalibration );
+void handleNavigation(int navigate, Handset& handset, ELRS& elrs, bool& startCalibration );
 void drawModelFinderScreen(int raw, int avg, int strength);
-
-void drawMessage(char title[], char line1[], char line2[]);
 
 
 // NanoTX Logo

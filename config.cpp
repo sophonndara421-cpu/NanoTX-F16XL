@@ -321,19 +321,6 @@ void Handset::saveGlobalSettings() {
     loadGlobalSettings(false);
 }
 
-void Handset::executeSettingsCommand() {
-    // Do something with the current command??
-    switch (handsetSettingsMenu.selectedParam) {
-        case 99:
-            // Execute command 99 reset (eg Reset all settings)
-            break;
-    }
-}
-
-void Handset::cancelSettingsCommand() {
-    // Do something with the current command??
-}
-
 bool Handset::addFolder(int idx, int parent, const char* label) {
     if (handsetSettingsMenu.getParamSlot(idx) != -1) {
         handsetSettingsMenu[idx].parentFolder = parent;

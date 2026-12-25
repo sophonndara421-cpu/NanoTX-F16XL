@@ -17,11 +17,9 @@
 #include <vector>
 #include "params.h"
 
-//#define USE_M7
-
 /*
  =======================================================================================================
- Simple TX CONFIG OPTIONS (comment out unneeded options)
+ CONFIG OPTIONS (comment out unneeded options)
  =======================================================================================================
  */
 // Define hard-coded gimbal reverse (uncomment to reverse that channel) - can also be configured in handset settings
@@ -30,16 +28,10 @@
 //#define LEFTX_REVERSE
 #define LEFTY_REVERSE
 
-// Active buzzer only plays one tone (often used on Flight controllers as a beeper)
-// Can also use a vibrator motor
-//#define ACTIVE_BUZZER
-
 //----- Voltage monitoring -------------------------
 // Define battery warning voltage
 #define VOLTAGE_SCALE 454
 #define WARNING_VOLTAGE 3.7 // 1S Lipo 3.7v per cell
-#define BEEPING_VOLTAGE 3.5 // 1S Lipo 3.5v per cell
-#define ON_USB          1.0 // On USB power / no battery
 
 #define AUX_LONG_PRESS  1000  // default 1s press for enabling/disabling aux 3 (can be changed in handset settings)
 #define BTN_LONG_PRESS  1500  // Used for long press of builtin button (hardcoded)
@@ -126,8 +118,6 @@ public:
 
     void loadGlobalSettings(bool initialize); // pass in true to rebuild from scratch, false will update existing entries
     void saveGlobalSettings();                // Saves the currently selected global settings menu item with the current edit value
-    void executeSettingsCommand();            // Executes the currently selected command, eg reset all settings. Not currently used.
-    void cancelSettingsCommand();             // Cancel the currently executing command. Not currently used.
 
     // Model profile management. All persistence calls must be made while disarmed.
     bool loadProfiles();                      // Read all slots + active-slot key from NVS

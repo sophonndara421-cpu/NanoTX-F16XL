@@ -16,17 +16,11 @@
 #include "oled.h"
 
 displayState currentScreen = MAIN_PAGE;
-displayState lastScreen;
 menuMode menuState = MENU_BROWSE;
 
 // Instantiate the U8g2 object. (Rotation R0, No reset pin, SCL pin 6, SDA pin 5)
-#ifdef OLED_OPTION_1
 U8G2_SSD1306_72X40_ER_F_HW_I2C display(U8G2_R0, /* reset=*/ U8X8_PIN_NONE, /* clock=*/ 6, /* data=*/ 5);
 static U8G2_SSD1306_72X40_ER_F_HW_I2C displayPanel(U8G2_R0, /* reset=*/ U8X8_PIN_NONE, /* clock=*/ 6, /* data=*/ 5);
-#else
-U8G2_SSD1306_128X64_NONAME_F_HW_I2C display(U8G2_R0, /* reset=*/ U8X8_PIN_NONE, /* clock=*/ 6, /* data=*/ 5);
-static U8G2_SSD1306_128X64_NONAME_F_HW_I2C displayPanel(U8G2_R0, /* reset=*/ U8X8_PIN_NONE, /* clock=*/ 6, /* data=*/ 5);
-#endif
 
 void initDisplay() {
     // Force I2C initialization to use the board's dedicated hardware pins (SDA=5, SCL=6)
@@ -39,7 +33,6 @@ void initDisplay() {
     displayPanel.begin();
     displayPanel.setContrast(255);
     displayPanel.setBusClock(400000);
-    //display.setFlipMode(1);
 }
 
 uint16_t displayFrameBytes() {
@@ -72,11 +65,6 @@ void drawBootLogo() {
     display.setCursor(OLED_X_OFFSET + 50, OLED_Y_OFFSET + 36);
     display.print("XL");
 
-
-}
-
-void clearScreen() {
-    display.clearBuffer();          // Clear the display internal ram memory
 
 }
 
@@ -167,7 +155,6 @@ void drawChannelOutputsScreen(int16_t channels[], int16_t min, int16_t max, bool
         }
     }
 
-    lastScreen = currentScreen;
 }
 
  //----- Menu text animation timing configuration
@@ -674,7 +661,7 @@ int navigateMenu(ParamCollection &menu, uint8_t direction) {
 }
 
 
-void handleNavigation(int navigate, Handset& handset, ELRS& elrs, bool& toggleBtJoystick, bool& startCalibration ) {
+void handleNavigation(int navigate, Handset& handset, ELRS& elrs, bool& startCalibration ) {
     // 0 = No move/button
     // 1 = Up
     // 2 = Down
@@ -697,8 +684,6 @@ void handleNavigation(int navigate, Handset& handset, ELRS& elrs, bool& toggleBt
                 currentScreen = CHANNEL_MENU;
                 break;
             case DIAGNOSTICS:
-                (void)toggleBtJoystick;
-                //currentScreen = MAIN_PAGE;
                 break;
             // Ignore long press builtin button in ELRS_MENU & CHANNEL_MENU & MODEL_FINDER
         }
@@ -737,9 +722,6 @@ void handleNavigation(int navigate, Handset& handset, ELRS& elrs, bool& toggleBt
                         handset.switchProfile(uint8_t(handset.handsetSettingsMenu.editValue));
                     else
                         handset.saveGlobalSettings();
-                    break;
-                case 2:  // Execute Command
-                    handset.executeSettingsCommand();
                     break;
                 default: // Nothing to do
                     break;
@@ -877,36 +859,6 @@ void drawModelFinderScreen(int raw, int avg, int strength) {
 
 
 }
-
-
-void drawMessage(char title[], char line1[], char line2[]) {
-    // U8g2 full frame buffer drawing process
-    display.clearBuffer();
-    // Ensure draw color is set to white/on
-    display.setDrawColor(1);
-    // ==========================================
-    // 1. Title
-    // ==========================================
-    // 7 pixel high Nokia font for title
-    display.setFont(u8g2_font_squeezed_b6_tr);
-
-    int xOffset = (12 - strlen(title))*7;
-    display.setCursor(xOffset + OLED_X_OFFSET, 8 + OLED_Y_OFFSET);
-    display.print(title);
-
-    display.setFont(u8g2_font_nokiafc22_tf); // Back to a tiny font (~5px baseline)
-
-    if(strlen(line2) > 0) {
-        display.setCursor(2 + OLED_X_OFFSET, 22 + OLED_Y_OFFSET);
-        display.print(line1);
-        display.setCursor(2 + OLED_X_OFFSET, 36 + OLED_Y_OFFSET);
-        display.print(line2);
-    } else {
-        display.setCursor(2 + OLED_X_OFFSET, 30 + OLED_Y_OFFSET);
-        display.print(line1);
-    }
-}
-
 
 void drawCalibrationScreen(int stage, int secondsLeft, const int *raw) {
     // Unscaled X/Y counts reveal swapped axes, clipping and stationary drift.

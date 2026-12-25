@@ -24,14 +24,6 @@
 
 #define LABEL_PACKET_RATE               "Packet Rate"
 #define LABEL_TX_POWER_STRING           "TX Power"
-#define LABEL_MAX_POWER                 "Max Power"
-#define LABEL_DYNAMIC_POWER             "Dynamic"
-#define LABEL_BIND_TX                   "Bind"
-#define LABEL_ENABLE_WIFI               "Enable WiFi"
-
-#define STICK_POS_HIGH                  3000
-#define STICK_POS_LOW                   1000
-#define BUTTON_PRESS_DURATION           100
 
 #define CRSF_LOAD_QUEUE_MAX_ITEMS       64  // Can be anything, but lets just make it a bunch bigger than the expected size (21-22)
 

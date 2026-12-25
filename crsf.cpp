@@ -49,9 +49,8 @@ bool checkCrc(uint8_t *packet, uint8_t length) {
     return (crsf_crc8(&packet[2], packet[1] - 1) == packet[length - 1]);
 }
 
-void CRSF::begin(uint8_t rxPin, uint8_t txPin, bool halfDuplex) {
+void CRSF::begin(uint8_t rxPin, uint8_t txPin) {
     moduleConnected=telemetryActive=syncPacketReceived=false;
-    isHalfDuplex = halfDuplex;
     memset(&linkStats, 0, sizeof(linkStats));
     memset(&rxBattery, 0, sizeof(rxBattery));
     rxFramePos = 0;
@@ -77,15 +76,8 @@ void CRSF::begin(uint8_t rxPin, uint8_t txPin, bool halfDuplex) {
     // Size it for a full radio period of telemetry bursts before begin().
     ELRS_PORT.setRxBufferSize(1024);
 #endif
-    if (isHalfDuplex) {
-        // 921600 baud, SERIAL_8N1, shared single wire
-        ELRS_PORT.begin(SERIAL_BAUDRATE, SERIAL_8N1, txPin, txPin);
-        pinMode(txPin, OUTPUT_OPEN_DRAIN);
-        digitalWrite(txPin, HIGH);
-    } else {
-        // Full-duplex UART matching NanoTX PCB (RX=GPIO20, TX=GPIO21)
-        ELRS_PORT.begin(SERIAL_BAUDRATE, SERIAL_8N1, rxPin, txPin);
-    }
+    // Full-duplex UART matching NanoTX PCB (RX=GPIO20, TX=GPIO21)
+    ELRS_PORT.begin(SERIAL_BAUDRATE, SERIAL_8N1, rxPin, txPin);
 }
 
 void CRSF::crsfSendChannels(int16_t channels[]) {
@@ -124,21 +116,6 @@ void CRSF::crsfSendChannels(int16_t channels[]) {
     crsfWritePacket(packet, CRSF_PACKET_SIZE);
 }
 
-void CRSF::crsfSendCommand(uint8_t command, uint8_t value) {
-    uint8_t packetCmd[CRSF_CMD_PACKET_SIZE];
-
-    packetCmd[0] = MODULE_ADDRESS;
-    packetCmd[1] = 6;
-    packetCmd[2] = ELRS_SETTINGS_WRITE;
-    packetCmd[3] = MODULE_ADDRESS;
-    packetCmd[4] = HANDSET_ADDRESS;
-    packetCmd[5] = command;
-    packetCmd[6] = value;
-    packetCmd[7] = crsf_crc8(&packetCmd[2], packetCmd[1] - 1);
-
-    crsfQueuePacket(packetCmd, CRSF_CMD_PACKET_SIZE);
-}
-
 void CRSF::crsfSendQueuedCommand() {
     if (commandQueue.hasItems()) {
         crsfPacket pendingPacket;
@@ -156,12 +133,6 @@ void CRSF::crsfQueuePacket(uint8_t packet[], uint8_t packetLength) {
 
 void CRSF::crsfWritePacket(uint8_t packet[], uint8_t packetLength) {
     ELRS_PORT.write(packet, packetLength);
-    if (isHalfDuplex) {
-        ELRS_PORT.flush();
-        while (ELRS_PORT.available() > 0) {
-            ELRS_PORT.read(); // Discard half-duplex echo
-        }
-    }
 }
 
 void CRSF::crsfParseLinkStatsPacket(uint8_t rxBuffer[]) {

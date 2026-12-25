@@ -16,7 +16,7 @@ Bytes packet(Bytes body){Bytes f={0xea,uint8_t(body.size()+1)}; f.insert(f.end()
 void send(CRSF &r,const Bytes& f){for(uint8_t b:f)Serial0.rx.push_back(b);r.crsfReadTelemetry();}
 extern uint8_t crsf_crc8(const uint8_t *,uint8_t);
 void protocol(){
-    CRSF r{};r.begin(20,21,false);std::mt19937 gen(177);
+    CRSF r{};r.begin(20,21);std::mt19937 gen(177);
     for(int i=0;i<256;i++){
         uint8_t x=uint8_t(i);assert(crsf_crc8(&x,1)==packet({x}).back());
     }
@@ -111,7 +111,7 @@ void controlsTest(){
     puts("PASS held boot, high during press, dwell, deliberate arm, press-to-cut, lockout, time wrap, stale latch and module loss");
 }
 void replay(const char *path){
-    us=4000000;CRSF r{};r.begin(20,21,false);ELRS e(r);e.update(false);e.update(false);
+    us=4000000;CRSF r{};r.begin(20,21);ELRS e(r);e.update(false);e.update(false);
     send(r,packet({0x29,0xea,0xee,'T','X',0,'E','L','R','S',0,0,0,0,0,3,6,3,20,1}));e.update(false);r.commandQueue.clear();
     us+=550000;e.update(false);
     std::ifstream log(path);assert(log.good());int count=0;std::string line;

@@ -50,7 +50,7 @@ volatile uint32_t passthroughBaud=115200; // CLI-selected bridge baud
 void wakeRadio(void*) { xTaskNotifyGive(radioHandle); }
 void radioTask(void*) {
     if(wdtSubscribed)esp_task_wdt_add(nullptr);
-    radio.begin(ELRS_RX,ELRS_TX,false);
+    radio.begin(ELRS_RX,ELRS_TX);
     uint32_t due=micros(),missed=0,peakLate=0;
     flight::Guard guard;
     flight::Snapshot latest{};
@@ -292,8 +292,7 @@ void controls(uint32_t now){
         if(!state.module || nav==6){currentScreen=ELRS_STATS;menuState=MENU_BROWSE;}
         return;
     }
-    bool unused=false;
-    if(nav)handleNavigation(nav,transmitter,elrs,unused,calibrating);
+    if(nav)handleNavigation(nav,transmitter,elrs,calibrating);
     if(!s.elevonMix)reflex=false;
     if(calibrating){calStart=now;calibrated=false;reflex=false;lockState.reset();runCalibration(0);}
 }
