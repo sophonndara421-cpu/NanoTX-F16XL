@@ -23,7 +23,7 @@
 #define CRSF_MAX_PARAMS                 48
 #define MAX_CHOICES 24
 #define CRSF_MAX_STRING_LEN             32
-#define CRSF_MAX_PARAM_DATA_LEN         256
+#define CRSF_MAX_PARAM_DATA_LEN         160
 
 // ELRS (CRSF) Command steps
 #define ELRS_COMMAND_IDLE               0x00
@@ -36,7 +36,7 @@
 
 // Individual Option/Choice Structure (For SELECT type parameters)
 struct crsfOption {
-    char text[CRSF_MAX_STRING_LEN];
+    char text[24];
 };
 
 typedef enum

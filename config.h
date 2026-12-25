@@ -50,6 +50,10 @@
 // Value of 3 shifts by 2^3 = 8 means 12.5% new, 87.5% old value
 #define FILTER_SHIFT 2
 
+// Model profiles: independent settings sets stored in NVS, switchable while disarmed.
+#define MODEL_PROFILE_COUNT 4
+#define MODEL_NAME_LEN 12
+
 enum ChannelOrder {
     AIL,
     ELE,
@@ -89,12 +93,30 @@ struct HandsetSettings {
     uint16_t auxLongPress;
     uint16_t voltageScale;
     bool throttleCentered;
+    uint8_t modelId;          // Active model profile slot, 0..MODEL_PROFILE_COUNT-1
 
     bool reverse[4];         // True = reversed for A, E, T, R
     uint8_t endpointLow[4];  // negative-throw endpoint, 0 to 100%
     uint8_t endpointHigh[4]; // positive-throw endpoint, 0 to 100%
     int8_t subTrim[4];       // CRSF-center trim, -20 to +20%
     uint8_t expo[4];         // Per-channel High-Rate expo, 0 to 100%
+};
+
+// Versioned, checksummed envelope for NVS persistence of one model profile.
+// Bump MODEL_MAGIC/MODEL_VERSION whenever HandsetSettings layout or meaning changes;
+// old or corrupt blobs are then rejected instead of silently misloaded.
+inline constexpr uint32_t MODEL_MAGIC = 0x31504E4Du; // "MNP1" little-endian
+inline constexpr uint16_t MODEL_VERSION = 1;
+struct ModelRecord {
+    char name[MODEL_NAME_LEN];      // User-visible model name, NUL-terminated
+    HandsetSettings settings;
+};
+struct ModelEnvelope {
+    uint32_t magic;
+    uint16_t version;
+    uint16_t bytes;
+    ModelRecord rec;
+    uint32_t checksum;
 };
 
 class Handset {
@@ -107,9 +129,26 @@ public:
     void executeSettingsCommand();            // Executes the currently selected command, eg reset all settings. Not currently used.
     void cancelSettingsCommand();             // Cancel the currently executing command. Not currently used.
 
-private:
-    bool addFolder(int idx, int parent, const char* label) ;
+    // Model profile management. All persistence calls must be made while disarmed.
+    bool loadProfiles();                      // Read all slots + active-slot key from NVS
+    bool switchProfile(uint8_t slot);         // Load slot 0..MODEL_PROFILE_COUNT-1 into globalSettings and remember it
+    bool storeProfile(uint8_t slot);          // Write globalSettings into slot (with checksum)
+    void factoryResetProfile(uint8_t slot);   // Restore one slot to firmware defaults (not persisted until storeProfile)
+    const char* profileName(uint8_t slot) const; // "" when a slot has never been saved
+    uint8_t activeProfile() const { return globalSettings.modelId; }
+    bool profileExists(uint8_t slot) const { return slot < MODEL_PROFILE_COUNT && slotKnown[slot]; }
+
+    bool addFolder(int idx, int parent, const char* label);
     bool addInfo(int idx, int parent, const char* label, const char* valueString);
     bool addChoiceParam(int idx, int parent, const char* label, const std::vector<const char*>& choices, int currVal, int min, int max);
     bool addNumericParam(int idx, int parent, crsfValueType type, const char* label, int currVal, int min, int max, int step, const char* units);
+
+private:
+    bool slotKnown[MODEL_PROFILE_COUNT] = {}; // True once a slot is loaded from or stored to NVS
+    ModelRecord profileRam[MODEL_PROFILE_COUNT] = {};
+    uint8_t activeSlot = 0; // Last switched-to slot, persisted under the "act" key
 };
+
+// Seal/verify the checksummed envelope shared by profile save and switch paths.
+void sealModelEnvelope(ModelEnvelope &env, const ModelRecord &rec);
+bool verifyModelEnvelope(const ModelEnvelope &env);

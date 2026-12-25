@@ -32,9 +32,7 @@
 
 // internal crsf variables
 #define CRSF_TIME_NEEDED_PER_FRAME_US   1100 // 700 ms + 400 ms for potential ad-hoc request
-//#define SERIAL_BAUDRATE                 115200 //low baud for Arduino Nano , the TX module will auto detect baud. 115200/400000
-//#define CRSF_TIME_BETWEEN_FRAMES_US     4000 // 4 ms 250Hz
-#define SERIAL_BAUDRATE                 921600 //400000
+#define SERIAL_BAUDRATE                 921600
 #define CRSF_TIME_BETWEEN_FRAMES_US     2000   // 500Hz
 #define CRSF_SYNC_MIN_INTERVAL_US       1000   // 1000Hz ceiling
 #define CRSF_SYNC_MAX_INTERVAL_US       50000  // 20Hz floor
@@ -50,9 +48,6 @@
 #define CRSF_FRAME_LENGTH               24 // length of type + payload + crc
 #define CRSF_CMD_PACKET_SIZE            8
 #define CRSF_TLM_PACKET_SIZE            10
-#define CRSF_MAX_PARAMS                 48
-#define CRSF_MAX_STRING_LEN             32
-#define CRSF_MAX_PARAM_DATA_LEN         256
 #define CRSF_SUBTYPE_OPENTX_SYNC        0x10
 
 // ELRS (CRSF) Frame types
@@ -188,8 +183,18 @@ public:
    uint32_t crsfNextInterval();
    uint32_t nominalUs() const {return targetIntervalUs;}
 
+   // Raw UART passthrough (USB firmware updates for the radio module).
+   // While active, no RC/config frames are produced and all traffic is
+   // forwarded verbatim between Serial (USB CDC) and the module UART.
+   void passthroughBegin(uint32_t baud);
+   void passthroughEnd();
+   void passthroughService();      // Move available bytes both directions
+   bool passthroughActive() const { return passthroughMode; }
+
 private:
    bool isHalfDuplex = false;
+   bool passthroughMode = false;
+   uint8_t uartRxPin = 0, uartTxPin = 0;
    // Variables to track sync offsets
    uint32_t targetIntervalUs = CRSF_TIME_BETWEEN_FRAMES_US;
    int32_t currentPhaseShift = 0;

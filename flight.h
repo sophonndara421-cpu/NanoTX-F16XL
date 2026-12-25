@@ -18,6 +18,33 @@ struct Calibration {
     Axis axis[4];
     bool valid() const { for (auto &a:axis) if (!a.valid()) return false; return true; }
 };
+// Versioned, checksummed envelope for NVS persistence of a Calibration.
+// Any layout or semantics change to Axis/Calibration MUST bump CAL_MAGIC/CAL_VERSION
+// so an old blob can never be accepted as a valid new one.
+inline constexpr uint32_t CAL_MAGIC = 0x314C4143u; // "CAL1" little-endian
+inline constexpr uint16_t CAL_VERSION = 1;
+struct CalRecord {
+    uint32_t magic;
+    uint16_t version;
+    uint16_t bytes;
+    Calibration cal;
+    uint32_t checksum;
+};
+inline uint32_t checksum32(const void *data, size_t len) {
+    const uint8_t *p = static_cast<const uint8_t *>(data);
+    uint32_t h = 2166136261u; // FNV-1a
+    for (size_t i = 0; i < len; ++i) { h ^= p[i]; h *= 16777619u; }
+    return h;
+}
+inline void seal(CalRecord &r) {
+    r.magic = CAL_MAGIC; r.version = CAL_VERSION; r.bytes = sizeof(r.cal);
+    r.checksum = checksum32(&r.cal, sizeof(r.cal));
+}
+inline bool verify(const CalRecord &r) {
+    return r.magic == CAL_MAGIC && r.version == CAL_VERSION &&
+           r.bytes == sizeof(r.cal) && r.cal.valid() &&
+           r.checksum == checksum32(&r.cal, sizeof(r.cal));
+}
 inline int trimmed(const int *a) {
     int lo=4095, hi=0, sum=0;
     for (int i=0;i<10;i++) { sum+=a[i]; if(a[i]<lo)lo=a[i]; if(a[i]>hi)hi=a[i]; }

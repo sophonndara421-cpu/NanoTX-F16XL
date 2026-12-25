@@ -2,6 +2,14 @@
 
 **F-16XL branch: start with the [NanoTX commissioning guide](NanoTX-Guide.md).** This branch uses the existing PCB, USB CDC on boot and U8g2 only. Use the new sketch, not an old `Assets` binary. The default throttle is spring-centered. Set receiver failsafe separately and test with the EDF disabled. Native regression tests: `bash tests/run.sh`.
 
+## Firmware v2.0 (this branch)
+
+- **Model profiles** — 4 independent settings slots with checksummed NVS envelopes; switch from the settings menu ("Model" row) or the USB console while disarmed.
+- **USB bench CLI** — `status`, `log`, `model N`, `save`, `reset N`, `passthrough [baud]` on the CDC console, disarmed only.
+- **UART passthrough flasher** — raw bridge between USB and the ELRS module for firmware updates (was a wishlist item). Exit with the BOOT button; the LED strobes while the radio is offline.
+- **Protocol layer dedup** — all CRSF defines single-sourced in `crsf.h`; ~28 KB RAM reclaimed by right-sizing parameter strings.
+- **Safety preserved** — arm lock, input guard, spring-throttle idle zone and disarmed-only persistence are unchanged and regression-tested (`tests/verification.cpp`, 10 groups).
+
 ## Original dbloemhard project notes (historical, not this branch's firmware instructions)
 
 <img width="579" height="616" alt="image" src="https://github.com/user-attachments/assets/e5a0a2bb-08a6-49ff-bc16-0ad2317f77ac" />

@@ -18,8 +18,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "params.h"
-
-class CRSF;  // Forward Declaration
+#include "crsf.h"
 
 // #define ELRSDEBUG
 
@@ -34,27 +33,7 @@ class CRSF;  // Forward Declaration
 #define STICK_POS_LOW                   1000
 #define BUTTON_PRESS_DURATION           100
 
-#define CRSF_MAX_PACKET_SIZE            64
-#define CRSF_PAYLOAD_SIZE_MAX           60
-#define CRSF_PACKET_LENGTH              22
-#define CRSF_PACKET_SIZE                26
-#define CRSF_FRAME_LENGTH               24 // length of type + payload + crc
-#define CRSF_CMD_PACKET_SIZE            8
-#define CRSF_TLM_PACKET_SIZE            10
-#define CRSF_MAX_STRING_LEN             32
-#define CRSF_SUBTYPE_OPENTX_SYNC        0x10
 #define CRSF_LOAD_QUEUE_MAX_ITEMS       64  // Can be anything, but lets just make it a bunch bigger than the expected size (21-22)
-
-// ELRS (CRSF) Frame types
-#define ELRS_CHANNELS                   0x16
-#define ELRS_LINK_STATS                 0x14
-#define ELRS_DEVICE_PING                0x28
-#define ELRS_DEVICE_INFO                0x29
-#define ELRS_SETTINGS_RESPONSE          0x2B
-#define ELRS_SETTINGS_READ              0x2C
-#define ELRS_HEARTBEAT                  0x2D
-#define ELRS_STATUS                     0x2E
-#define ELRS_RADIO_ID                   0x3A
 
 // ELRS (CRSF) Command steps
 #define ELRS_COMMAND_IDLE               0x00
@@ -64,14 +43,6 @@ class CRSF;  // Forward Declaration
 #define ELRS_COMMAND_CONFIRMED          0x04
 #define ELRS_COMMAND_CANCEL             0x05
 #define ELRS_COMMAND_QUERY              0x06
-
-// Device addressess
-#define HANDSET_ADDRESS                 0xEA
-#define MODULE_ADDRESS                  0xEE
-#define LUA_SCRIPT_ADDRESS              0xEF
-#define BROADCAST_ADDRESS               0x00
-#define SYNC_BYTE                       0xC8
-
 
 // Simple LIFO Stack for tracking pending parameters to query
 struct LoadStack {
@@ -158,7 +129,7 @@ private:
     uint8_t currentChunk = 0;
     uint8_t chunksRemaining = 0;
     uint8_t settingAttemptsCounter = 0;
-    uint8_t totalSettingsCount;
+    uint8_t totalSettingsCount = 0;
 
     uint32_t lastLinkStatsFrameTime = 0;
     uint32_t lastLinkStatRequestTime = 0;
@@ -194,7 +165,7 @@ Parent   Index    Label
 9     -  10    -  Band | Choices(0-6): Off, A, B, E, F, R, L | Active Selection: Off
 9     -  11    -  Channel (1-8): 1
 9     -  12    -  Pwr Lvl | Choices(0-8): -, 1, 2, 3, 4, 5, 6, 7, 8 | Active Selection: -
-9     -  13    -  Pitmode | Choices(0-21): Off, On, AUX1�, AUX1�, AUX2�, AUX2�, AUX3�, AUX3�, AUX4�, AUX4�, AUX5�, AUX5�, AUX6�, AUX6�, AUX7�, AUX7�, AUX8�, AUX8�, AUX9�, AUX9�, AUX10�, AUX10� | Active Selection: Off
+9     -  13    -  Pitmode | Choices(0-21): Off, On, AUX1Ż, AUX1Ż, AUX2Ż, AUX2Ż, AUX3Ż, AUX3Ż, AUX4Ż, AUX4Ż, AUX5Ż, AUX5Ż, AUX6Ż, AUX6Ż, AUX7Ż, AUX7Ż, AUX8Ż, AUX8Ż, AUX9Ż, AUX9Ż, AUX10Ż, AUX10Ż | Active Selection: Off
 9     -  14    -  Send VTx | Command (Current state IDLE | Timeout 2000 | Info/Status : )
 0     -  15    -  WiFi Connectivity | Menu (ID: 15)
 15    -  16    -  Enable WiFi | Command (Current state IDLE | Timeout 2000 | Info/Status : )

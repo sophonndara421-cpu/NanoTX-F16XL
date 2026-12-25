@@ -30,6 +30,13 @@
 #define OLED_OPTION_1
 //#define OLED_OPTION_2
 
+// Exactly one OLED option must be enabled. Fail the build with a clear message otherwise.
+#if defined(OLED_OPTION_1) && defined(OLED_OPTION_2)
+#error "oled.h: both OLED_OPTION_1 and OLED_OPTION_2 are defined. Enable exactly one (OLED_OPTION_1 is the default)."
+#elif !defined(OLED_OPTION_1) && !defined(OLED_OPTION_2)
+#error "oled.h: neither OLED_OPTION_1 nor OLED_OPTION_2 is defined. Enable exactly one (OLED_OPTION_1 is the default)."
+#endif
+
 #ifdef OLED_OPTION_1
 extern U8G2_SSD1306_72X40_ER_F_HW_I2C display;
  //----- OLED Screen setup  -------------------
@@ -56,8 +63,16 @@ void drawBootLogo();
 void clearScreen();
 void nextScreen();
 
+// Double-buffered display path: draw into `display` (loop task), hand the finished
+// frame to the display task with copyFrameToPanel(), which sits in its own U8g2
+// object and flushes over I2C with flushDisplay(). The render path never blocks
+// on I2C and the two tasks never touch the same U8g2 instance.
+uint16_t displayFrameBytes();
+void copyFrameToPanel();
+void flushDisplay();
+
 void drawHomeScreen(float volts,const CRSF &rx,bool armed,bool low,bool reflex,const char *warning,uint32_t sec,int throttle);
-void drawDiagnostics(uint32_t period,uint32_t late,uint32_t missed,uint32_t crc);
+void drawDiagnostics(uint32_t period,uint32_t late,uint32_t missed,uint32_t crc,uint32_t drops=0);
 void drawElrsStatsScreen(const ELRS& elrs, const CRSF& crsf);
 void drawChannelOutputsScreen(int16_t channels[], int16_t min, int16_t max, bool elevonMix);
 

@@ -23,8 +23,10 @@ struct HardwareSerial {
     int available(){return int(rx.size());}
     int read(){int x=rx.front();rx.pop_front();return x;}
     void write(uint8_t *p,size_t n){tx.assign(p,p+n);}
+    void write(uint8_t b){tx.push_back(b);}
     void flush(){}
     void begin(int baud,int,int in,int out){assert(baud==921600 && in==20 && out==21);}
+    void updateBaudRate(uint32_t){}
     void println(const char*){}
 };
 inline HardwareSerial Serial,Serial0;

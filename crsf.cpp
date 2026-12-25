@@ -59,9 +59,24 @@ void CRSF::begin(uint8_t rxPin, uint8_t txPin, bool halfDuplex) {
     rxLastByteUs = 0;
     targetIntervalUs = CRSF_TIME_BETWEEN_FRAMES_US;
     pendingPhaseShiftUs = 0;
+    currentPhaseShift = 0;
+    averagePhaseShift = 0;
+    cumulativePhaseShift = 0;
+    syncPacketCount = 0;
+    syncPacketReceived = false;
     crsfShotLocked = false;
     crcErrorCount = 0;
+    lastValidFrameTime = 0;
+    lastLinkStatsFrameTime = 0;
+    lastBatteryFrameTime = 0;
+    lastSyncPacketTime = 0;
+    lastSyncPacketDisplay = 0;
 
+#ifdef ARDUINO_ARCH_ESP32
+    // Default UART RX FIFO is 256 bytes; at 921600 baud that is ~2.8 ms of traffic.
+    // Size it for a full radio period of telemetry bursts before begin().
+    ELRS_PORT.setRxBufferSize(1024);
+#endif
     if (isHalfDuplex) {
         // 921600 baud, SERIAL_8N1, shared single wire
         ELRS_PORT.begin(SERIAL_BAUDRATE, SERIAL_8N1, txPin, txPin);
@@ -190,17 +205,19 @@ void CRSF::crsfParseBatteryPacket(uint8_t rxBuffer[]) {
     lastBatteryFrameTime   = millis();
 }
 
-void CRSF::crsfParseElrsSyncPacket(uint8_t rxBuffer[]) {
-    // CRSF 0x3A RADIO_ID OpenTX/EdgeTX Timing Correction Frame (subtype 0x10)
+void CRSF::crsfParseElrsSyncPacket(uint8_t rxBuffer[]) {    // CRSF 0x3A RADIO_ID OpenTX/EdgeTX Timing Correction Frame (subtype 0x10)
     if (rxBuffer[1] >= 13 && rxBuffer[3]==HANDSET_ADDRESS && rxBuffer[4]==MODULE_ADDRESS && rxBuffer[5] == CRSF_SUBTYPE_OPENTX_SYNC) {
         uint32_t rawInterval = ((uint32_t)rxBuffer[6] << 24) |
                                ((uint32_t)rxBuffer[7] << 16) |
                                ((uint32_t)rxBuffer[8] << 8)  |
                                 (uint32_t)rxBuffer[9];
-        int32_t rawShift = ((uint32_t)rxBuffer[10] << 24) |
-                           ((int32_t)rxBuffer[11] << 16) |
-                           ((int32_t)rxBuffer[12] << 8)  |
-                            (int32_t)rxBuffer[13];
+        // Build the signed offset in unsigned arithmetic first: shifting a
+        // negative int32_t left is undefined behavior in C++.
+        uint32_t rawShiftBits = ((uint32_t)rxBuffer[10] << 24) |
+                                ((uint32_t)rxBuffer[11] << 16) |
+                                ((uint32_t)rxBuffer[12] << 8)  |
+                                 (uint32_t)rxBuffer[13];
+        int32_t rawShift = (int32_t)rawShiftBits;
 
         // ExpressLRS transmits interval and offset in 0.1us ticks
         uint32_t parsedInterval = rawInterval / 10;
@@ -283,6 +300,43 @@ uint32_t CRSF::crsfNextInterval() {
     return (uint32_t)newInterval;
 }
 
+void CRSF::passthroughBegin(uint32_t baud) {
+    if (passthroughMode) return;
+    commandQueue.clear();
+    telemetryQueue.clear();
+    rxFramePos = 0;
+    rxExpectedLen = 0;
+    syncPacketReceived = false;
+    crsfShotLocked = false;
+    telemetryActive = false;
+    rxBattery.active = false;
+    ELRS_PORT.updateBaudRate(baud);
+    passthroughMode = true;
+}
+
+void CRSF::passthroughEnd() {
+    if (!passthroughMode) return;
+    passthroughMode = false;
+    ELRS_PORT.updateBaudRate(SERIAL_BAUDRATE);
+    rxFramePos = 0;
+    rxExpectedLen = 0;
+    moduleConnected = false;
+    targetIntervalUs = CRSF_TIME_BETWEEN_FRAMES_US;
+}
+
+void CRSF::passthroughService() {
+    while (ELRS_PORT.available() > 0) {
+        int b = ELRS_PORT.read();
+        if (b >= 0) Serial.write((uint8_t)b);
+    }
+    int avail = Serial.available();
+    while (avail-- > 0) {
+        int b = Serial.read();
+        if (b >= 0) ELRS_PORT.write((uint8_t)b);
+    }
+    Serial.flush();
+}
+
 void CRSF::crsfProcessValidPacket(uint8_t rxBuffer[], uint8_t totalPacketBytesCount) {
     moduleConnected = true;
     lastValidFrameTime = millis();
@@ -307,16 +361,17 @@ void CRSF::crsfProcessValidPacket(uint8_t rxBuffer[], uint8_t totalPacketBytesCo
 void CRSF::crsfReadTelemetry() {
     // Pure byte-wise non-blocking CRSF RX state machine (zero busy-wait loops).
     uint32_t nowUs = micros();
+    if (passthroughMode) return; // verbatim byte pump handled by passthroughService()
     if (rxFramePos > 0 && (uint32_t)(nowUs - rxLastByteUs) > CRSF_RX_BYTE_TIMEOUT_US) {
         rxFramePos = 0;
         rxExpectedLen = 0;
     }
 
-    uint8_t processed = 0;
-    while (ELRS_PORT.available() > 0 && processed < CRSF_MAX_PACKET_SIZE) {
+    uint16_t processed = 0;
+    while (ELRS_PORT.available() > 0 && processed < CRSF_MAX_PACKET_SIZE * 8) {
         uint8_t b = (uint8_t)ELRS_PORT.read();
         processed++;
-        rxLastByteUs = nowUs;
+        rxLastByteUs = micros(); // per-byte timestamp: the call may start before the burst ends
 
         if (rxFramePos == 0) {
             if (b == HANDSET_ADDRESS || b == LUA_SCRIPT_ADDRESS || b == SYNC_BYTE) {
@@ -343,6 +398,11 @@ void CRSF::crsfReadTelemetry() {
             continue;
         }
 
+        if (rxFramePos >= CRSF_MAX_PACKET_SIZE) { // defensive: never write past the buffer
+            rxFramePos = 0;
+            rxExpectedLen = 0;
+            continue;
+        }
         rxFrameBuf[rxFramePos++] = b;
 
         if (rxFramePos >= rxExpectedLen) {

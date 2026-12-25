@@ -22,8 +22,10 @@ menuMode menuState = MENU_BROWSE;
 // Instantiate the U8g2 object. (Rotation R0, No reset pin, SCL pin 6, SDA pin 5)
 #ifdef OLED_OPTION_1
 U8G2_SSD1306_72X40_ER_F_HW_I2C display(U8G2_R0, /* reset=*/ U8X8_PIN_NONE, /* clock=*/ 6, /* data=*/ 5);
+static U8G2_SSD1306_72X40_ER_F_HW_I2C displayPanel(U8G2_R0, /* reset=*/ U8X8_PIN_NONE, /* clock=*/ 6, /* data=*/ 5);
 #else
 U8G2_SSD1306_128X64_NONAME_F_HW_I2C display(U8G2_R0, /* reset=*/ U8X8_PIN_NONE, /* clock=*/ 6, /* data=*/ 5);
+static U8G2_SSD1306_128X64_NONAME_F_HW_I2C displayPanel(U8G2_R0, /* reset=*/ U8X8_PIN_NONE, /* clock=*/ 6, /* data=*/ 5);
 #endif
 
 void initDisplay() {
@@ -33,7 +35,27 @@ void initDisplay() {
     display.begin();
     display.setContrast(255);
     display.setBusClock(400000); // 400kHz fast I2C mode
+    // Second instance owns the I2C flush. Initialise it once here; it shares the bus.
+    displayPanel.begin();
+    displayPanel.setContrast(255);
+    displayPanel.setBusClock(400000);
     //display.setFlipMode(1);
+}
+
+uint16_t displayFrameBytes() {
+    return display.getBufferSize();
+}
+
+// Copy the freshly rendered frame into the flush instance's buffer. The panel
+// instance is only touched by the display task, so this hand-off is a plain memcpy
+// of the U8g2 RAM framebuffer (360 bytes for 72x40, 1024 for 128x64).
+void copyFrameToPanel() {
+    const uint16_t n = displayFrameBytes();
+    memcpy(displayPanel.getBufferPtr(), display.getBufferPtr(), n);
+}
+
+void flushDisplay() {
+    displayPanel.sendBuffer();
 }
 
 void drawBootLogo() {
@@ -87,10 +109,11 @@ void drawHomeScreen(float volts,const CRSF &rx,bool armed,bool low,bool reflex,c
     else if(armed && (!rx.telemetryActive || !rx.linkStats.uplinkLQ))row(38,"CHECK LINK");
     else {snprintf(b,sizeof b,"T%3d%% %02u:%02u",throttle*100/1024,unsigned(sec/60%100),unsigned(sec%60));row(38,b);}
 }
-void drawDiagnostics(uint32_t period,uint32_t late,uint32_t missed,uint32_t crc){
+void drawDiagnostics(uint32_t period,uint32_t late,uint32_t missed,uint32_t crc,uint32_t drops){
     display.clearBuffer();display.setFont(u8g2_font_5x7_tr);display.setDrawColor(1);
-    char b[32];const uint32_t values[]={period,late,missed,crc};const char *keys[]={"us","Late","Slip","CRC"};
-    for(int i=0;i<4;i++){snprintf(b,sizeof b,"%s %lu",keys[i],(unsigned long)values[i]);row(8+i*10,b);}
+    char b[32];const uint32_t values[]={period,late,missed,crc,drops};
+    const char *keys[]={"us","Late","Slip","CRC","Drop"};
+    for(int i=0;i<5;i++){snprintf(b,sizeof b,"%s %lu",keys[i],(unsigned long)values[i]);row(6+i*7,b);}
 }
 void drawElrsStatsScreen(const ELRS& elrs,const CRSF& crsf){
     display.clearBuffer();display.setFont(u8g2_font_5x7_tr);display.setDrawColor(1);
@@ -266,7 +289,8 @@ void drawMenuItem(const crsfParameter& menuItem, int offsetX, int offsetY) {
             centerX = (OLED_WIDTH - textWidth) / 2;
             display.drawStr(OLED_X_OFFSET + centerX + offsetX, OLED_Y_OFFSET + 15 + offsetY, menuItem.label);
             display.setFont(u8g2_font_NokiaSmallPlain_tr);
-            drawScrollingMenuValue(menuItem.choices[constrain(menuItem.currentVal,0,MAX_CHOICES-1)].text, OLED_X_OFFSET + 6 + offsetX, OLED_Y_OFFSET + 30 + offsetY, 62);
+            if(menuItem.choicesCount>0)
+                drawScrollingMenuValue(menuItem.choices[constrain(menuItem.currentVal,0,int(menuItem.choicesCount)-1)].text, OLED_X_OFFSET + 6 + offsetX, OLED_Y_OFFSET + 30 + offsetY, 62);
             break;
     }
     display.setMaxClipWindow(); // Reset clip window limits
@@ -375,7 +399,8 @@ void drawEditValue(const crsfParameter& menuItem, int32_t editValue, int offsetX
             // Set clipping window boundary constraints to avoid drawing over the menu direction arrows
             // Scrolling text function only works for a single line, so just center the label, and scroll the value
             display.setClipWindow(OLED_X_OFFSET+10, OLED_Y_OFFSET+15, OLED_X_OFFSET+OLED_WIDTH-10, OLED_Y_OFFSET+OLED_HEIGHT-1);
-            snprintf(buffer, sizeof(buffer), "%s%s", menuItem.choices[constrain(editValue,0,MAX_CHOICES-1)].text, menuItem.units);
+            if(menuItem.choicesCount>0)snprintf(buffer, sizeof(buffer), "%s%s", menuItem.choices[constrain(editValue,0,int(menuItem.choicesCount)-1)].text, menuItem.units);
+            else buffer[0]='\0';
             textWidth = display.getStrWidth(buffer);
             centerX = (OLED_WIDTH - textWidth) / 2;
             display.drawStr(OLED_X_OFFSET + centerX + offsetX, OLED_Y_OFFSET + 31 + offsetY, buffer);
@@ -706,7 +731,12 @@ void handleNavigation(int navigate, Handset& handset, ELRS& elrs, bool& toggleBt
                     currentScreen = CHANNEL_OUTPUTS;  // Exit out of menu
                     break;
                 case 1:
-                    handset.saveGlobalSettings();
+                    // The Model row switches the active profile instead of saving a value;
+                    // every other row persists into the current slot.
+                    if (!strcmp(handset.handsetSettingsMenu.getCurrentParam().label, "Model"))
+                        handset.switchProfile(uint8_t(handset.handsetSettingsMenu.editValue));
+                    else
+                        handset.saveGlobalSettings();
                     break;
                 case 2:  // Execute Command
                     handset.executeSettingsCommand();
@@ -721,7 +751,6 @@ void handleNavigation(int navigate, Handset& handset, ELRS& elrs, bool& toggleBt
         }
     }
 }
-
 
 void drawMenuScreen(const ParamCollection& menu) {
     static int menuIndex;
