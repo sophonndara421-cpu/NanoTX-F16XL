@@ -36,7 +36,9 @@ void initDisplay() {
 }
 
 uint16_t displayFrameBytes() {
-    return display.getBufferSize();
+    // Same formula as u8g2_GetBufferSize(); the C++ wrapper only exposes it
+    // under U8G2_USE_DYNAMIC_ALLOC, which is ARM-Linux-only.
+    return display.getBufferTileWidth() * 8 * display.getBufferTileHeight();
 }
 
 // Copy the freshly rendered frame into the flush instance's buffer. The panel

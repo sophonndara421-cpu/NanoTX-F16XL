@@ -328,7 +328,9 @@ void render(uint32_t now){
 void setup(){
     analogReadResolution(12);analogSetAttenuation(ADC_11db);
     // One watchdog covers loop() and the CRSF task; display flush is intentionally not subscribed.
-    if(esp_task_wdt_init(3,true)==ESP_OK||esp_task_wdt_reconfigure(3,true)==ESP_OK){
+    // IDF5 config-struct API; the legacy two-arg form was removed in esp32 core 3.x.
+    esp_task_wdt_config_t wdt{.timeout_ms=3000,.idle_core_mask=0,.trigger_panic=true};
+    if(esp_task_wdt_init(&wdt)==ESP_OK||esp_task_wdt_reconfigure(&wdt)==ESP_OK){
         wdtSubscribed=true;
         esp_task_wdt_add(nullptr); // loop() task
     }

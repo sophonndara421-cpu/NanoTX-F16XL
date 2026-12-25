@@ -335,7 +335,11 @@ void ELRS::editParamSave() {
     }
 
     lastParameterQueryTime = millis();
-    lastHandshakeTime +=100;
+    // Defer the next status poll ~100ms like ELRS upstream (linkstatTimeout =
+    // fieldTimeout + 100) so the module EEPROM write isn't disturbed. The
+    // check is (now - lastHandshakeTime > 1000), so pushing the stamp back is
+    // what defers it; adding would fire early and can wrap the unsigned math.
+    lastHandshakeTime = millis() - 900;
 }
 
 // Call this function when the user clicks a COMMAND item or clicks confirm while in a popup
