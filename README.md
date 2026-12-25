@@ -10,6 +10,54 @@
 - **Protocol layer dedup** — all CRSF defines single-sourced in `crsf.h`; ~28 KB RAM reclaimed by right-sizing parameter strings.
 - **Safety preserved** — arm lock, input guard, spring-throttle idle zone and disarmed-only persistence are unchanged and regression-tested (`tests/verification.cpp`, 10 groups).
 
+## Using the firmware
+
+**Build and flash (Windows or Linux):**
+
+```sh
+# Host regression tests (no hardware needed):
+bash tests/run.sh
+
+# Target build: Arduino IDE 2.x
+#   1. Boards Manager: install "esp32 by Espressif Systems" (3.2.0 tested)
+#   2. Library Manager: install U8g2 (2.36.19 tested)
+#   3. Open ESP32C3-TX.ino  (from a git checkout, copy the root sketch and
+#      all .h/.cpp files into a folder named ESP32C3-TX first)
+#   4. Board: "ESP32C3 Dev Module", USB CDC On Boot: Enabled
+#   5. Upload (flight battery disconnected)
+```
+
+**First power-up:** the handset boots to `DISARMED` and asks for calibration on the Home screen. Hold BOOT ≥ 1.5 s on Home to start it (center 5 s, sweep 15 s). See the [commissioning guide](NanoTX-Guide.md) §4 before connecting any aircraft hardware.
+
+**Screens and buttons:**
+
+| Input | Action |
+|---|---|
+| BOOT short press | Cycle screens: Home → ELRS stats → Outputs → Diagnostics → Model finder |
+| BOOT long press (≥1.5 s) | Home: calibrate · ELRS stats: ELRS module menu · Outputs: radio settings |
+| Right-stick click (Home, short) | Toggle HI/LO rates |
+| Right-stick click (Home, ≥1 s) | Toggle launch reflex (`R`, elevon mode only) |
+| Left-stick click | Arm (deliberate 0.3–1.5 s idle sequence; next press cuts) |
+
+**Model profiles (v2.0):** the radio settings menu's top row, `Model`, selects one of 4 slots. Each slot keeps its own stick mode, deadband, elevon mix, endpoints, expo and trims. Switching or editing is refused while armed. The last active slot is restored at power-up.
+
+**USB bench CLI (v2.0):** connect USB, open any serial monitor at 115200, press Enter, and send:
+
+```text
+status            link, battery, voltage, armed state, active profile
+model 1           switch to profile slot 1 (0-based; disarmed only)
+save              persist current settings into the active slot
+reset 1           factory-reset slot 1 in RAM (then `model 1` + `save` to keep)
+passthrough       raw USB<->module UART bridge for flashing the ELRS module;
+                  accepts an optional baud, e.g. `passthrough 115200`.
+                  Exit with the BOOT button. LED strobes while bridging.
+log               one-line telemetry snapshot
+```
+
+All mutating CLI commands are refused while armed. The ELRS module's own firmware (Cyclone RX-as-TX) is still flashed via the ExpressLRS Web Flasher on your PC — `passthrough` simply carries that flasher's serial traffic through the handset, so you don't have to open the case.
+
+**Tests:** `bash tests/run.sh` builds the production mixer/CRSF/config/ELRS code host-side with warnings-as-errors and runs 10 regression groups, including a replay of real ELRS 3.6.3 menu traffic. Sanitizers are used automatically where the toolchain provides them.
+
 ## Original dbloemhard project notes (historical, not this branch's firmware instructions)
 
 <img width="579" height="616" alt="image" src="https://github.com/user-attachments/assets/e5a0a2bb-08a6-49ff-bc16-0ad2317f77ac" />
