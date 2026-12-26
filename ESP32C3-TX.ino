@@ -90,7 +90,8 @@ void radioTask(void*) {
         uint32_t period=radio.crsfNextInterval();
         due=flight::advance(due,now,period,missed);
         Report r{radio.linkStats,radio.rxBattery,radio.crcErrorCount,missed,peakLate,
-                 radio.nominalUs(),millis(),dropsCommands+dropsResponses,radio.moduleConnected,
+                 radio.nominalUs(),millis(),dropsCommands+dropsResponses+
+                 radio.commandQueueDropCount+radio.telemetryQueueDropCount,radio.moduleConnected,
                  radio.telemetryActive,radio.crsfShotLocked,guard.trip};
         xQueueOverwrite(reports,&r);
         int32_t wait=int32_t(due-micros());

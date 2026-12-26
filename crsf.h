@@ -160,6 +160,8 @@ public:
    bool crsfShotLocked = false;
    uint32_t lastValidFrameTime = 0;
    uint32_t crcErrorCount = 0;
+   uint32_t commandQueueDropCount = 0;
+   uint32_t telemetryQueueDropCount = 0;
    crsfPacketQueue commandQueue;    // Outgoing
    crsfPacketQueue telemetryQueue;  // Incoming
 
