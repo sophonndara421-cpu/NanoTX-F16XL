@@ -1,17 +1,17 @@
 # NanoTX for the F-16XL: build and commissioning guide
 
-**NanoTX F-16XL bench release · 25 December 2026 · Arduino ESP32-C3**
-For Sudu Lui’s RS13 TMR handset, Cyclone 2.4 GHz RX-as-TX, RadioMaster ER6 PWM receiver and m0nke7 50 mm F-16XL. The firmware is a rebuild of `dbloemhard/ESP32_Transmitter_for_ELRS` at `bb377a2` [1] — see `PROVENANCE.md` for the full lineage.
+**Bench release · 23 December 2026 · Arduino ESP32-C3 · dbloemhard PCB**
+For Sudu Lui’s RS13 TMR handset, Cyclone 2.4 GHz RX-as-TX, RadioMaster ER6 PWM receiver and m0nke7 50 mm F-16XL. Based on `dbloemhard/ESP32_Transmitter_for_ELRS` at `bb377a2`, local branch `manus/elrs-compat-hardening` [1].
 
 **Keep the ER6 firmware for now.** Read its version before choosing the Cyclone firmware. You will upload the Arduino sketch to the ESP32-C3 separately. Do not flash a guessed Cyclone target. Do not connect a live EDF for setup.
 
-**This is not a flight clearance.** The complete sketch compiled for the supplied 72×40 ER panel and passed the software tests in §9. No actual handset, receiver, RF link, servo, ESC, printed case or airframe was tested. At the stated 730 g dry plus 180 g pack, the aircraft is about **910 g**, more than the provisional 900 gf fan figure. The designer calls for thrust greater than aircraft weight. Do not launch on these estimates. See §7.
+**This is not a flight clearance.** The complete sketch compiled for both OLED variants and passed the software tests in §9. No actual handset, receiver, RF link, servo, ESC, printed case or airframe was tested. At the stated 730 g dry plus 180 g pack, the aircraft is about **910 g**, more than the provisional 900 gf fan figure. The designer calls for thrust greater than aircraft weight. Do not launch on these estimates. See §7.
 
 ## 1. On the bench: identify the three boards first
 
 | Device | What runs on it | What to do |
 |---|---|---|
-| ESP32-C3 with 0.42-inch OLED | This Arduino sketch: sticks, controls, display, CRSF | Upload `ESP32C3-TX/ESP32C3-TX.ino` from the downloaded source. |
+| ESP32-C3 with 0.42-inch OLED | This Arduino sketch: sticks, controls, display, CRSF | Upload `ESP32C3-TX/ESP32C3-TX.ino` from the source ZIP. |
 | Cyclone nano receiver inside the handset | ExpressLRS **transmitter** firmware, built for its actual receiver hardware | Identify it in its original state, then use RX-as-TX, internal full duplex. Skip reflashing if already correct and compatible. |
 | RadioMaster ER6 aboard the plane | ExpressLRS **receiver** firmware producing PWM | Keep compatible stock firmware. Configure binding, PWM and failsafe, then verify after restart. Never upload the handset sketch or RX-as-TX firmware here. |
 
@@ -71,10 +71,10 @@ No extra active component or PCB redesign is required by this software. Start wi
 
 ## 3. Upload the Arduino sketch
 
-1. From the downloaded source, keep `ESP32C3-TX/ESP32C3-TX.ino` together with all adjacent `.h` and `.cpp` files. Open the `.ino` in Arduino IDE 2. From a Git checkout instead, copy the root sketch, all root `.cpp` and `.h` files and `LICENSE` into a folder named `ESP32C3-TX` first.
-2. Install **esp32 by Espressif Systems 3.3.11** in Boards Manager and **U8g2 2.36.19** in Library Manager. These are the tested versions. No PlatformIO, BLE Gamepad, NimBLE or Lua runtime is needed.
+1. Extract the source ZIP on a computer. Keep `ESP32C3-TX/ESP32C3-TX.ino` together with all adjacent `.h` and `.cpp` files. Open the `.ino` in Arduino IDE 2. From a Git checkout instead, copy the root sketch, all root `.cpp` and `.h` files and `LICENSE` into a folder named `ESP32C3-TX` first.
+2. Install **esp32 by Espressif Systems 3.2.0** in Boards Manager and **U8g2 2.36.19** in Library Manager. These are the tested versions. No PlatformIO, BLE Gamepad, NimBLE or Lua runtime is needed. Ignore the original `Assets` binary and older BLE build instructions.
 3. Select **ESP32C3 Dev Module**, the correct USB port and **Tools → USB CDC On Boot → Enabled**. Use a USB data cable with the flight pack disconnected. Verify, then upload to the **C3 only**. If the board needs manual download mode, hold BOOT, tap RESET, release BOOT, select the new port and upload; then boot normally with buttons released.
-4. Expect **DISARMED**. A blank, displaced or garbled display is a stop condition. Verify board/pins first — a garbled image means the panel is the wrong variant for the supplied `SSD1306_72X40_ER` driver; swap the module rather than rebuilding.
+4. Expect **DISARMED**. A blank, displaced or garbled display is a stop condition. Verify board/pins first. In `oled.h` leave only `OLED_OPTION_1` enabled for the 72×40 ER driver. For a compatible offset controller, comment that line and enable only `OLED_OPTION_2` for 128×64 with X=30, Y=12; rebuild. Both versions keep a 72×40 interface.
 5. The profile uses new NVS keys `f16xl_v1` for settings and `nano_cal1/axes` for calibration. It does not trust old calibrations. Recheck stored values after reboot. Recalibrate after changing sensors, caps, enclosure limits or supply arrangements.
 
 ## 4. Calibrate and learn the controls
@@ -221,9 +221,7 @@ Normal start: antenna on, handset first, **DISARMED**, throttle idle, aircraft p
 
 ## 9. Engineering and verification record
 
-**What changed in v2.0.** Three capabilities were added without touching the safety core. (1) **Model profiles**: settings live in four NVS slots as versioned, checksummed envelopes (`MNP1`), loaded and switched only while disarmed; a corrupt or wrong-version blob is rejected rather than misloaded. Saving any settings row persists the whole active profile. The active slot is shown and switchable as the "Model" row at the top of the radio settings menu. (2) **USB bench CLI**: line commands (`status`, `log`, `model N`, `save`, `reset N`, `passthrough [baud]`) on the CDC console; every mutating command is refused while armed. (3) **UART passthrough**: on `passthrough`, the CRSF task stops producing RC and config frames and pumps bytes verbatim between USB and the module UART at the requested baud, so the ExpressLRS module can be flashed over the handset's own USB. Exit is the BOOT button; the LED strobes the whole time and no RC leaves the handset until the bridge ends. While the bridge is up the CLI never reads the stream, so binary uploads cannot be corrupted by an in-band escape.
-
-**What changed in v1.x.** The original Arduino project contained blocking startup/calibration delays and physical screen flushes in the application path. Just redrawing less often does not shorten a flush. A 360-byte monochrome frame at 400 kHz needs at least 8.1 ms of wire time with ACK bits, and a 1024-byte frame about 23.0 ms before overhead. Both exceed a 2 ms period. The new sketch sends the boot logo before radio startup; afterward a priority-1 display worker owns `sendBuffer()`. The UI attempts a RAM render at most every 100 ms and skips busy frames. The priority-6 radio task owns `Serial0` and never waits on the display semaphore. These are tasks on a **single-core** C3, not independent processors.
+**What changed.** The original Arduino project contained blocking startup/calibration delays and physical screen flushes in the application path. Just redrawing less often does not shorten a flush. A 360-byte monochrome frame at 400 kHz needs at least 8.1 ms of wire time with ACK bits, and a 1024-byte frame about 23.0 ms before overhead. Both exceed a 2 ms period. The new sketch sends the boot logo before radio startup; afterward a priority-1 display worker owns `sendBuffer()`. The UI attempts a RAM render at most every 100 ms and skips busy frames. The priority-6 radio task owns `Serial0` and never waits on the display semaphore. These are tasks on a **single-core** C3, not independent processors.
 
 **Control path.** Each axis takes ten ADC reads, rejects the minimum and maximum and averages the other eight. The optional Q8 EMA starts at the first sample and takes 25% new input per update. Calibration scales each side separately to ±1024; the default ±25 deadband is 2.44% of half travel, with remaining travel rescaled. Throttle uses an idle zone of at least 16 counts. Expo blends linear and cubic response. The mixer computes `Left = Pitch + Roll`, `Right = Pitch − Roll` after weights and optional pitch bias, then divides both by the same peak factor if a corner would exceed travel. That preserves their ratio before individual inversion, endpoint scaling and trimmed clamping. This is informed by ArduPlane’s channel mixer, not a port of its sign convention or flight code [15].
 
@@ -239,16 +237,17 @@ The CRSFShot feedback path uses `0x3A` RADIO_ID, destination `0xEA`, source `0xE
 
 | Tested build | Flash used / 1,310,720 B | Global RAM / 327,680 B | Static remainder |
 |---|---:|---:|---:|
-| Supplied 72×40 ER panel, current source | 421,928 B (32%) | 102,616 B (31%) | 225,064 B |
+| `OLED_OPTION_1`, 72×40, supplied | 400,588 B (30%) | 128,568 B (39%) | 199,112 B |
+| `OLED_OPTION_2`, 128×64 offset | 400,722 B (30%) | 129,240 B (39%) | 198,440 B |
 
-Arduino CLI 1.5.1, Espressif ESP32 core 3.3.11, RISC-V GCC 14.2.0, U8g2 2.36.19. These are actual target compiles, not hardware execution. Static remainder must also support tasks, stack, queues and heap. From the source checkout on a development computer with those tools installed:
+Arduino CLI 1.6.1, Espressif ESP32 core 3.2.0, RISC-V GCC 14.2.0, U8g2 2.36.19. These are actual target compiles, not hardware execution. Static remainder must also support tasks, stack, queues and heap. From the extracted source package on a development computer with those tools installed:
 
 ```sh
 arduino-cli compile -j 6 -b esp32:esp32:esp32c3:CDCOnBoot=cdc ESP32C3-TX
 bash tests/run.sh
 ```
 
-The Linux host suite compiles the production mixer, configuration, CRSF and parameter code under C++17 with warnings as errors, AddressSanitizer and UndefinedBehaviorSanitizer. Serial/time and Preferences are mocks, not real flash or UART. All ten test groups passed, including all 256 single-byte CRC cases, 10,000 × 16 channel packings, fragmented/corrupt telemetry, 250/500 Hz correction and wraparound, 38 settings slots, calibration math, four stick modes, 66,049 endpoint combinations, button and stale-input lock tests, and the model-profile suite (slot round-trip, cross-slot copy, factory reset, envelope tamper/magic/version rejection, name truncation safety). It replayed **27 original 3.6.3 ISM2G4 parameter frames into 21 menu slots**, including multi-chunk choices, after a synthetic device introduction. Logs and original replay fixture accompany the source. The host suite does not exercise FreeRTOS scheduling, actual NVS, OLED rendering, radio propagation, ESC response or flight dynamics.
+The Linux host suite compiles the production mixer, configuration, CRSF and parameter code under C++17 with warnings as errors, AddressSanitizer and UndefinedBehaviorSanitizer. Serial/time and Preferences are mocks, not real flash or UART. All nine test groups passed, including all 256 single-byte CRC cases, 10,000 × 16 channel packings, fragmented/corrupt telemetry, 250/500 Hz correction and wraparound, 37 settings slots, calibration math, four stick modes, 66,049 endpoint combinations, button and stale-input lock tests. It replayed **27 original 3.6.3 ISM2G4 parameter frames into 21 menu slots**, including multi-chunk choices, after a synthetic device introduction. Logs and original replay fixture accompany the source. The host suite does not exercise FreeRTOS scheduling, actual NVS, OLED rendering, radio propagation, ESC response or flight dynamics.
 
 ## References and evidence limits
 

@@ -16,11 +16,15 @@
 #include "oled.h"
 
 displayState currentScreen = MAIN_PAGE;
+displayState lastScreen;
 menuMode menuState = MENU_BROWSE;
 
 // Instantiate the U8g2 object. (Rotation R0, No reset pin, SCL pin 6, SDA pin 5)
+#ifdef OLED_OPTION_1
 U8G2_SSD1306_72X40_ER_F_HW_I2C display(U8G2_R0, /* reset=*/ U8X8_PIN_NONE, /* clock=*/ 6, /* data=*/ 5);
-static U8G2_SSD1306_72X40_ER_F_HW_I2C displayPanel(U8G2_R0, /* reset=*/ U8X8_PIN_NONE, /* clock=*/ 6, /* data=*/ 5);
+#else
+U8G2_SSD1306_128X64_NONAME_F_HW_I2C display(U8G2_R0, /* reset=*/ U8X8_PIN_NONE, /* clock=*/ 6, /* data=*/ 5);
+#endif
 
 void initDisplay() {
     // Force I2C initialization to use the board's dedicated hardware pins (SDA=5, SCL=6)
@@ -29,28 +33,7 @@ void initDisplay() {
     display.begin();
     display.setContrast(255);
     display.setBusClock(400000); // 400kHz fast I2C mode
-    // Second instance owns the I2C flush. Initialise it once here; it shares the bus.
-    displayPanel.begin();
-    displayPanel.setContrast(255);
-    displayPanel.setBusClock(400000);
-}
-
-uint16_t displayFrameBytes() {
-    // Same formula as u8g2_GetBufferSize(); the C++ wrapper only exposes it
-    // under U8G2_USE_DYNAMIC_ALLOC, which is ARM-Linux-only.
-    return display.getBufferTileWidth() * 8 * display.getBufferTileHeight();
-}
-
-// Copy the freshly rendered frame into the flush instance's buffer. The panel
-// instance is only touched by the display task, so this hand-off is a plain memcpy
-// of the U8g2 RAM framebuffer (360 bytes for 72x40, 1024 for 128x64).
-void copyFrameToPanel() {
-    const uint16_t n = displayFrameBytes();
-    memcpy(displayPanel.getBufferPtr(), display.getBufferPtr(), n);
-}
-
-void flushDisplay() {
-    displayPanel.sendBuffer();
+    //display.setFlipMode(1);
 }
 
 void drawBootLogo() {
@@ -67,6 +50,11 @@ void drawBootLogo() {
     display.setCursor(OLED_X_OFFSET + 50, OLED_Y_OFFSET + 36);
     display.print("XL");
 
+
+}
+
+void clearScreen() {
+    display.clearBuffer();          // Clear the display internal ram memory
 
 }
 
@@ -99,11 +87,10 @@ void drawHomeScreen(float volts,const CRSF &rx,bool armed,bool low,bool reflex,c
     else if(armed && (!rx.telemetryActive || !rx.linkStats.uplinkLQ))row(38,"CHECK LINK");
     else {snprintf(b,sizeof b,"T%3d%% %02u:%02u",throttle*100/1024,unsigned(sec/60%100),unsigned(sec%60));row(38,b);}
 }
-void drawDiagnostics(uint32_t period,uint32_t late,uint32_t missed,uint32_t crc,uint32_t drops){
+void drawDiagnostics(uint32_t period,uint32_t late,uint32_t missed,uint32_t crc){
     display.clearBuffer();display.setFont(u8g2_font_5x7_tr);display.setDrawColor(1);
-    char b[32];const uint32_t values[]={period,late,missed,crc,drops};
-    const char *keys[]={"us","Late","Slip","CRC","Drop"};
-    for(int i=0;i<5;i++){snprintf(b,sizeof b,"%s %lu",keys[i],(unsigned long)values[i]);row(6+i*7,b);}
+    char b[32];const uint32_t values[]={period,late,missed,crc};const char *keys[]={"us","Late","Slip","CRC"};
+    for(int i=0;i<4;i++){snprintf(b,sizeof b,"%s %lu",keys[i],(unsigned long)values[i]);row(8+i*10,b);}
 }
 void drawElrsStatsScreen(const ELRS& elrs,const CRSF& crsf){
     display.clearBuffer();display.setFont(u8g2_font_5x7_tr);display.setDrawColor(1);
@@ -157,6 +144,7 @@ void drawChannelOutputsScreen(int16_t channels[], int16_t min, int16_t max, bool
         }
     }
 
+    lastScreen = currentScreen;
 }
 
  //----- Menu text animation timing configuration
@@ -278,8 +266,7 @@ void drawMenuItem(const crsfParameter& menuItem, int offsetX, int offsetY) {
             centerX = (OLED_WIDTH - textWidth) / 2;
             display.drawStr(OLED_X_OFFSET + centerX + offsetX, OLED_Y_OFFSET + 15 + offsetY, menuItem.label);
             display.setFont(u8g2_font_NokiaSmallPlain_tr);
-            if(menuItem.choicesCount>0)
-                drawScrollingMenuValue(menuItem.choices[constrain(menuItem.currentVal,0,int(menuItem.choicesCount)-1)].text, OLED_X_OFFSET + 6 + offsetX, OLED_Y_OFFSET + 30 + offsetY, 62);
+            drawScrollingMenuValue(menuItem.choices[constrain(menuItem.currentVal,0,MAX_CHOICES-1)].text, OLED_X_OFFSET + 6 + offsetX, OLED_Y_OFFSET + 30 + offsetY, 62);
             break;
     }
     display.setMaxClipWindow(); // Reset clip window limits
@@ -388,8 +375,7 @@ void drawEditValue(const crsfParameter& menuItem, int32_t editValue, int offsetX
             // Set clipping window boundary constraints to avoid drawing over the menu direction arrows
             // Scrolling text function only works for a single line, so just center the label, and scroll the value
             display.setClipWindow(OLED_X_OFFSET+10, OLED_Y_OFFSET+15, OLED_X_OFFSET+OLED_WIDTH-10, OLED_Y_OFFSET+OLED_HEIGHT-1);
-            if(menuItem.choicesCount>0)snprintf(buffer, sizeof(buffer), "%s%s", menuItem.choices[constrain(editValue,0,int(menuItem.choicesCount)-1)].text, menuItem.units);
-            else buffer[0]='\0';
+            snprintf(buffer, sizeof(buffer), "%s%s", menuItem.choices[constrain(editValue,0,MAX_CHOICES-1)].text, menuItem.units);
             textWidth = display.getStrWidth(buffer);
             centerX = (OLED_WIDTH - textWidth) / 2;
             display.drawStr(OLED_X_OFFSET + centerX + offsetX, OLED_Y_OFFSET + 31 + offsetY, buffer);
@@ -663,7 +649,7 @@ int navigateMenu(ParamCollection &menu, uint8_t direction) {
 }
 
 
-void handleNavigation(int navigate, Handset& handset, ELRS& elrs, bool& startCalibration ) {
+void handleNavigation(int navigate, Handset& handset, ELRS& elrs, bool& toggleBtJoystick, bool& startCalibration ) {
     // 0 = No move/button
     // 1 = Up
     // 2 = Down
@@ -686,6 +672,8 @@ void handleNavigation(int navigate, Handset& handset, ELRS& elrs, bool& startCal
                 currentScreen = CHANNEL_MENU;
                 break;
             case DIAGNOSTICS:
+                (void)toggleBtJoystick;
+                //currentScreen = MAIN_PAGE;
                 break;
             // Ignore long press builtin button in ELRS_MENU & CHANNEL_MENU & MODEL_FINDER
         }
@@ -718,12 +706,10 @@ void handleNavigation(int navigate, Handset& handset, ELRS& elrs, bool& startCal
                     currentScreen = CHANNEL_OUTPUTS;  // Exit out of menu
                     break;
                 case 1:
-                    // The Model row switches the active profile instead of saving a value;
-                    // every other row persists into the current slot.
-                    if (!strcmp(handset.handsetSettingsMenu.getCurrentParam().label, "Model"))
-                        handset.switchProfile(uint8_t(handset.handsetSettingsMenu.editValue));
-                    else
-                        handset.saveGlobalSettings();
+                    handset.saveGlobalSettings();
+                    break;
+                case 2:  // Execute Command
+                    handset.executeSettingsCommand();
                     break;
                 default: // Nothing to do
                     break;
@@ -735,6 +721,7 @@ void handleNavigation(int navigate, Handset& handset, ELRS& elrs, bool& startCal
         }
     }
 }
+
 
 void drawMenuScreen(const ParamCollection& menu) {
     static int menuIndex;
@@ -861,6 +848,36 @@ void drawModelFinderScreen(int raw, int avg, int strength) {
 
 
 }
+
+
+void drawMessage(char title[], char line1[], char line2[]) {
+    // U8g2 full frame buffer drawing process
+    display.clearBuffer();
+    // Ensure draw color is set to white/on
+    display.setDrawColor(1);
+    // ==========================================
+    // 1. Title
+    // ==========================================
+    // 7 pixel high Nokia font for title
+    display.setFont(u8g2_font_squeezed_b6_tr);
+
+    int xOffset = (12 - strlen(title))*7;
+    display.setCursor(xOffset + OLED_X_OFFSET, 8 + OLED_Y_OFFSET);
+    display.print(title);
+
+    display.setFont(u8g2_font_nokiafc22_tf); // Back to a tiny font (~5px baseline)
+
+    if(strlen(line2) > 0) {
+        display.setCursor(2 + OLED_X_OFFSET, 22 + OLED_Y_OFFSET);
+        display.print(line1);
+        display.setCursor(2 + OLED_X_OFFSET, 36 + OLED_Y_OFFSET);
+        display.print(line2);
+    } else {
+        display.setCursor(2 + OLED_X_OFFSET, 30 + OLED_Y_OFFSET);
+        display.print(line1);
+    }
+}
+
 
 void drawCalibrationScreen(int stage, int secondsLeft, const int *raw) {
     // Unscaled X/Y counts reveal swapped axes, clipping and stationary drift.

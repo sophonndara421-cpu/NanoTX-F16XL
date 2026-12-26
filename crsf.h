@@ -24,22 +24,35 @@
 
 // Basic setup
 #define CRSF_MAX_CHANNEL        16
+#define CRSF_FRAME_SIZE_MAX     64
 // Define channel input limits
 #define CRSF_DIGITAL_CHANNEL_MIN 172
 #define CRSF_DIGITAL_CHANNEL_MID 992
 #define CRSF_DIGITAL_CHANNEL_MAX 1811
 
 // internal crsf variables
-#define SERIAL_BAUDRATE                 921600
+#define CRSF_TIME_NEEDED_PER_FRAME_US   1100 // 700 ms + 400 ms for potential ad-hoc request
+//#define SERIAL_BAUDRATE                 115200 //low baud for Arduino Nano , the TX module will auto detect baud. 115200/400000
+//#define CRSF_TIME_BETWEEN_FRAMES_US     4000 // 4 ms 250Hz
+#define SERIAL_BAUDRATE                 921600 //400000
 #define CRSF_TIME_BETWEEN_FRAMES_US     2000   // 500Hz
 #define CRSF_SYNC_MIN_INTERVAL_US       1000   // 1000Hz ceiling
 #define CRSF_SYNC_MAX_INTERVAL_US       50000  // 20Hz floor
 #define CRSF_RX_BYTE_TIMEOUT_US         12000  // Allow fragmented frames across 250Hz reads
+#define CRSF_PAYLOAD_OFFSET             offsetof(crsfFrameDef_t, type)
 #define CRSF_MAX_PACKET_SIZE            64
 #define CRSF_QUEUE_SIZE                 8  // Must be a power of 2 (2, 4, 8, 16) for fast masking
+#define CRSF_MSP_RX_BUF_SIZE            128
+#define CRSF_MSP_TX_BUF_SIZE            128
 #define CRSF_PAYLOAD_SIZE_MAX           60
+#define CRSF_PACKET_LENGTH              22
 #define CRSF_PACKET_SIZE                26
+#define CRSF_FRAME_LENGTH               24 // length of type + payload + crc
 #define CRSF_CMD_PACKET_SIZE            8
+#define CRSF_TLM_PACKET_SIZE            10
+#define CRSF_MAX_PARAMS                 48
+#define CRSF_MAX_STRING_LEN             32
+#define CRSF_MAX_PARAM_DATA_LEN         256
 #define CRSF_SUBTYPE_OPENTX_SYNC        0x10
 
 // ELRS (CRSF) Frame types
@@ -71,6 +84,8 @@
 #define ELRS_RXWIFI_COMMAND             0x11
 #define ELRS_BLE_JOYSTIC_COMMAND        0x12 //  Not on ESP8266
 #define ELRS_BIND_COMMAND               0x13
+#define ELRS_START_COMMAND              0x04
+#define ELRS_END_COMMAND                0x05
 #define ELRS_SETTINGS_WRITE             0x2D
 #define SYNC_BYTE                       0xC8
 
@@ -164,25 +179,17 @@ public:
    crsfPacketQueue telemetryQueue;  // Incoming
 
    // Methods
-   void begin(uint8_t rxPin, uint8_t txPin);
+   void begin(uint8_t rxPin, uint8_t txPin, bool halfDuplex);
    void crsfSendChannels(int16_t channels[]);
+   void crsfSendCommand(uint8_t command, uint8_t value);  // Enqueue command
    void crsfQueuePacket(uint8_t packet[], uint8_t packetLength);
    void crsfSendQueuedCommand();  // Send one command from command queue
    void crsfReadTelemetry();  //Read and enqueue telem packets
    uint32_t crsfNextInterval();
    uint32_t nominalUs() const {return targetIntervalUs;}
 
-   // Raw UART passthrough (USB firmware updates for the radio module).
-   // While active, no RC/config frames are produced and all traffic is
-   // forwarded verbatim between Serial (USB CDC) and the module UART.
-   void passthroughBegin(uint32_t baud);
-   void passthroughEnd();
-   void passthroughService();      // Move available bytes both directions
-   bool passthroughActive() const { return passthroughMode; }
-
 private:
-   bool passthroughMode = false;
-   uint8_t uartRxPin = 0, uartTxPin = 0;
+   bool isHalfDuplex = false;
    // Variables to track sync offsets
    uint32_t targetIntervalUs = CRSF_TIME_BETWEEN_FRAMES_US;
    int32_t currentPhaseShift = 0;
