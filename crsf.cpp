@@ -65,6 +65,8 @@ void CRSF::begin(uint8_t rxPin, uint8_t txPin) {
     syncPacketReceived = false;
     crsfShotLocked = false;
     crcErrorCount = 0;
+    commandQueueDropCount = 0;
+    telemetryQueueDropCount = 0;
     lastValidFrameTime = 0;
     lastLinkStatsFrameTime = 0;
     lastBatteryFrameTime = 0;
@@ -128,7 +130,7 @@ void CRSF::crsfSendQueuedCommand() {
 void CRSF::crsfQueuePacket(uint8_t packet[], uint8_t packetLength) {
     if (packetLength < 4 || packetLength > CRSF_MAX_PACKET_SIZE) return;
     packet[packetLength - 1] = crsf_crc8(&packet[2], packetLength - 3);
-    commandQueue.push(packet, packetLength);
+    if (!commandQueue.push(packet, packetLength)) ++commandQueueDropCount;
 }
 
 void CRSF::crsfWritePacket(uint8_t packet[], uint8_t packetLength) {
@@ -324,7 +326,7 @@ void CRSF::crsfProcessValidPacket(uint8_t rxBuffer[], uint8_t totalPacketBytesCo
             crsfParseElrsSyncPacket(rxBuffer);
             break;
         default:
-            telemetryQueue.push(rxBuffer, totalPacketBytesCount);
+            if (!telemetryQueue.push(rxBuffer, totalPacketBytesCount)) ++telemetryQueueDropCount;
             break;
     }
 }
