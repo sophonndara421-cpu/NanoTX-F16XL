@@ -1,82 +1,77 @@
-# ESP32 C3 Nano TX
+# NanoTX F-16XL
 
-**F-16XL branch: start with the [NanoTX commissioning guide](NanoTX-Guide.md).** This branch uses the existing PCB, USB CDC on boot and U8g2 only. Use the new sketch, not an old `Assets` binary. The default throttle is spring-centered. Set receiver failsafe separately and test with the EDF disabled. Native regression tests: `bash tests/run.sh`.
+A pocket-sized ExpressLRS transmitter for the ESP32-C3 with a 0.42" OLED, built for the F-16XL 50 mm EDF delta. **Start with the [commissioning guide](NanoTX-Guide.md)** — it covers wiring, first boot, calibration, ER6 receiver setup and the bench acceptance checklist. The default throttle is spring-centered. Set receiver failsafe separately and test with the EDF disabled.
 
-## Original dbloemhard project notes (historical, not this branch's firmware instructions)
+## Firmware v2.0
 
-<img width="579" height="616" alt="image" src="https://github.com/user-attachments/assets/e5a0a2bb-08a6-49ff-bc16-0ad2317f77ac" />
+- **Model profiles** — 4 independent settings slots with checksummed NVS envelopes; switch from the settings menu ("Model" row) or the USB console while disarmed. The last active slot is restored at power-up.
+- **USB bench CLI** — `status`, `log`, `model N`, `save`, `reset N`, `passthrough [baud]` on the CDC console, disarmed only.
+- **UART passthrough flasher** — raw bridge between USB and the ELRS module for firmware updates. Exit with the BOOT button; the LED strobes while the radio is offline.
+- **Real-time link timing** — CRSFShot-style PLL syncs the handset to the module's actual packet rate (250/500 Hz) with sub-millisecond phase correction.
+- **Guarded flight core** — deliberate arm sequence with throttle-idle verification, stale-input watchdog that centers surfaces and cuts the motor channel, spring-throttle idle zone, checksummed calibration records.
+- **Safety-first design** — every mutating action (arm, model switch, settings save, passthrough) is refused while armed; 10 host regression groups verify the safety core on every commit.
 
-ESP32 C3 Nano sized ExpressLRS transmitter originally based on the Simple TX Arduino Transmitter project, with a few extra features.
+## Using the firmware
 
-Simple TX is an Arduino based ELRS RC transmitter TX by Kkbin505. He designed an RC transmitter (soft and hardware) that is simple to build, and use.
+**Build and flash (Windows or Linux):**
 
-I have rewritten it to run on an ESP32 C3 module with an OLED screen that you can buy on Aliexpress for a few dollars. This is small enough to make my earlier TinyTX project even smaller, and it has a built in OLED screen as well! I am now reading telemetry from the ELRS module and implemented the full ELRS Lua script for configuring ELRS as well as the handset.
+```sh
+# Host regression tests (no hardware needed):
+bash tests/run.sh
 
-# This is an active repository! Code and assets are being improved still.
-https://youtube.com/shorts/-rPwNI36CTY?feature=share
+# Target build: Arduino IDE 2.x
+#   1. Boards Manager: install "esp32 by Espressif Systems" (3.3.11 tested)
+#   2. Library Manager: install U8g2 (2.36.19 tested)
+#   3. Open ESP32C3-TX.ino  (from a git checkout, copy the root sketch and
+#      all .h/.cpp files into a folder named ESP32C3-TX first)
+#   4. Board: "ESP32C3 Dev Module", USB CDC On Boot: Enabled
+#   5. Upload (flight battery disconnected)
+```
 
-The radio works, and I'm really happy with it. But i am sure there will be things that need fixing or improving. PCB now makes building it super easy, and the 3D print is as small as i can make it, yet still useable. I would like to investigate ideas for folding arms or something to make it more comfortable, but designing things is hard. The STEP files are there for anyone who has those skills!
+**First power-up:** the handset boots to `DISARMED` and asks for calibration on the Home screen. Hold BOOT ≥ 1.5 s on Home to start it (center 5 s, sweep 15 s). See the [commissioning guide](NanoTX-Guide.md) §4 before connecting any aircraft hardware.
 
-Code wise, from here on in its mainly going to be code bug fixes or if anyone has ideas for cool new features (that dont take away from the simplicity of the UI).
+**Screens and buttons:**
 
-# Features:
-- Fits in your pocket. Not like the Radio Master Pocket which will get you funny looks... Actually pocketable.
-- Using PS5 hall sensor joysticks so you dont miss out on that super magnetic accuracy even at this size.
-- 0.42" OLED screen with easy to read, simple display
-- Runs on a 1s lipo battery - the same as you fly your whoops with. Have not tested but expect more than 1hr runtime with a  1s 300mah
-- Designed to use a 100mw telemetry Nano receiver as a TX module (RX as a TX). Also support ExpressLRS 2.4G external TX modules, but that would probably be bigger than the radio itself. External modules would need a separate power supply as most are designed to work on 7v+
-- Up to 500Hz packet rate. Possibly even FLRC 1000hz? Who even uses that...
-- 4 analog channels
-- 3 AUX channels selectable via joystick button presses (left joystick button toggles Arm, right joystick button toggles channel 6, long press for channel 7)
-- BLE Joystick functionality with lower latency than using the ELRS module BLE joystick mode
+| Input | Action |
+|---|---|
+| BOOT short press | Cycle screens: Home → ELRS stats → Outputs → Diagnostics → Model finder |
+| BOOT long press (≥1.5 s) | Home: calibrate · ELRS stats: ELRS module menu · Outputs: radio settings |
+| Right-stick click (Home, short) | Toggle HI/LO rates |
+| Right-stick click (Home, ≥1 s) | Toggle launch reflex (`R`, elevon mode only) |
+| Left-stick click | Arm (deliberate 0.3–1.5 s idle sequence; next press cuts) |
 
-There are two options for building right now. The original wires from the joysticks to the pads of the ESP32, and also a PCB which significantly simplifies the build process/time. If you are building with wires, be aware that it is a tight fit. Make sure all wires are as short as needed, trim as necessary. Unless you have an aversion to ordering PCBs from PCBWay or JLCPCB, i would recommend building the PCB version. Its not that hard to order the PCB!
+**Model profiles (v2.0):** the radio settings menu's top row, `Model`, selects one of 4 slots. Each slot keeps its own stick mode, deadband, elevon mix, endpoints, expo and trims. Switching or editing is refused while armed. The last active slot is restored at power-up.
 
-<img width="640" height="480" alt="NanoTX Wires" src="https://github.com/user-attachments/assets/69b67622-38b9-40f4-b30d-4648a2c352c3" />
+**USB bench CLI (v2.0):** connect USB, open any serial monitor at 115200, press Enter, and send:
 
-Or
+```text
+status            link, battery, voltage, armed state, active profile
+model 1           switch to profile slot 1 (0-based; disarmed only)
+save              persist current settings into the active slot
+reset 1           factory-reset slot 1 in RAM (then `model 1` + `save` to keep)
+passthrough       raw USB<->module UART bridge for flashing the ELRS module;
+                  accepts an optional baud, e.g. `passthrough 115200`.
+                  Exit with the BOOT button. LED strobes while bridging.
+log               one-line telemetry snapshot
+```
 
-<img width="640" height="480" alt="Nanotx PCB build" src="https://github.com/user-attachments/assets/9993a44b-5df4-4ddb-ba1a-ce873fd4ef58" />
+All mutating CLI commands are refused while armed. The ELRS module's own firmware (Cyclone RX-as-TX) is still flashed via the ExpressLRS Web Flasher on your PC — `passthrough` simply carries that flasher's serial traffic through the handset, so you don't have to open the case.
 
-<img width="552" height="272" alt="NanoTX PCB" src="https://github.com/user-attachments/assets/5690c300-ebbb-41e8-9829-f7d74fd2bccd" />
+**Tests:** `bash tests/run.sh` builds the production mixer/CRSF/config/ELRS code host-side with warnings-as-errors and runs 10 regression groups, including a replay of real ELRS 3.6.3 menu traffic. Sanitizers are used automatically where the toolchain provides them.
 
+## Hardware
 
+| Part | Notes |
+|---|---|
+| ESP32-C3 with 0.42" OLED | The integrated dev board this firmware targets (72x40 ER panel) |
+| PS5-style hall gimbals | Magnetic accuracy at pocket size |
+| 2.4 GHz ELRS receiver flashed RX-as-TX (full duplex) | e.g. Cyclone nano — see guide §1 before flashing |
+| 1S LiPo (whoop pack) | BT2.0 pigtail; voltage sensed via onboard divider |
 
-# Currently wishlist/code tasks:
-* Multitask the OLED updates to free up more time for the ELRS code
-* Passthrough access to update the ELRS transmitter through USB
+The `Assets/` folder keeps the original PCB fabrication files, case STLs and wiring photos. `Mechanical/` has the fit-study models for the RS13 TMR gimbals. Build photos and STEP files live in `Assets/`.
 
+## Credits and license
 
-Programmed in Arduino IDE with love and a some AI suggestions (found myself rewriting everything it did). 
-1. Install the ESP32 Boards via board manager
-2. Install the U8g2 library by Oliver
-3. Install bleGamepad library by LemmingDev (search for lemmingdev - it will prompt to install dependent NimBLE library).
-3. then select ESP32C3 Dev Module board, and select the COM port your ESP32 is connected to
-3. Set USB CDC On Boot "Enabled"
-4. Build and upload.
+Firmware lineage: kkbin505's SimpleTX, rewritten by dbloemhard for the ESP32-C3, then rebuilt as this F-16XL firmware (task-isolated radio core, model profiles, bench CLI, passthrough, guarded flight core). Upstream GPL-3.0 notices are retained in the source headers; the project is GPL-3.0-or-later — see `LICENSE` and `PROVENANCE.md`.
 
-Alternatively, go to https://espressif.github.io/esptool-js/
-Click Connect (select the ESP32's COM port)
-Change Flash Address to 0x0000, and press Choose File and selet ESP32C3-TX.bin from the Assets folder
-Leave other options default, then click Program
-Once the programming completes, you will need to reboot the ESP32 yourself (unplug and replug, as it doesnt seem to reset like it states in the programmer output window...)
-
-# Full Build Video (wired build)
-https://www.youtube.com/watch?v=7jazVEKMIew
-
-# Parts list:
-* ESP32 C3 with 0.42" Oled https://ja.aliexpress.com/item/1005009157602185.html (or similar)
-* PS5 Joysticks https://ja.aliexpress.com/item/1005006282848536.html (or similar)
-* Nano receiver to be used as TX module https://ja.aliexpress.com/item/1005010228737836.html (or similar)
-* 5V boost converter: ~~https://ja.aliexpress.com/item/1005011803028198.html~~ <- I can no longer recommend this. This regulator causes noise to get into the ESP32 which leads to eratic gimbal/voltage readings. If you have already built with this I apologise, it looked good on paper...
-* I replaced the VREG above with this one https://ja.aliexpress.com/item/1005009770893985.html (the red PCB version). It just fits in the gap between the ELRS RX and ESP32. Still looking for a better (smaller) one that will fit...
-* M1.2 x 6mm self tapping screws https://ja.aliexpress.com/item/1005008724193768.html
-* Two resistors for a voltage divider circuit https://ja.aliexpress.com/item/1005009412772665.html (10k and 20k OR 15k and 30k OR 16k and 33k)
-* AWG 32 or 30 Silicone wires in lots of colors (recommend 10 different colors) https://ja.aliexpress.com/item/4000485605478.html
-* Joystick caps can be printed or bought. https://ja.aliexpress.com/item/1005006734634193.html - I bought mine from Amazon Japan, and looking at these pics it looks like I got the PS4 version, but they both fit.
-* If you are like me, and need stick ends, then print the joystick caps with a thread hole for M2 sticks instead. The DJI RC 3 stick ends are perfect, but not available aftermarket and USD$10 seems rich for this project. I confirmed that these aftermarket DJI RC Pro stick ends work with my printed caps https://ja.aliexpress.com/item/1005004437467902.html (Color: for DJI RC PRO). They are slightly shorter than the RC 3 stick ends but work fine. I also included an STL for threaded inserts, so you could use an M3 insert and use Radiomaster Pocket stick ends too.
-* Battery pigtail with BT2.0 plug (10cm long), and of course the 3D printed case.
-Total cost is around $15-20
-
-Based on work by kkbin505 with his SimpleTX project, but is now almost completely rewritten, 90% by hand (LLMs only used for code suggestions)
- * This project is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY. 
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY.

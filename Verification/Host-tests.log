@@ -2,8 +2,9 @@ PASS all 256 polynomial 0xD5 table entries vs independent bit algorithm
 PASS 10000 x 16 channels: bitwise packing, independent D5 CRC, framing
 PASS fragmented, truncated, noisy, corrupt and stale frames; ER6 0x08 and link stats
 PASS 250/500 Hz timing feedback +/- offsets, one-shot consumption, expiry, wrap and overrun
-PASS 37 settings slots, signed NVS save/reload, no motor subtrim
+PASS 38 settings slots, signed NVS save/reload, no motor subtrim
 PASS asymmetric calibration, invalid span, trimmed mean, initialized EMA, deadband, cubic expo
 PASS four stick modes, full/spring/reversed throttle, AETR, delta, rate, reflex and 66049 endpoint combinations
 PASS held boot, high during press, dwell, deliberate arm, press-to-cut, lockout, time wrap, stale latch and module loss
-PASS dbloemhard ELRS 3.6.3 replay: 27 frames, 21 menu slots including multichunk choices
+PASS profiles: slots, switching, factory reset, tamper/magic/version rejection, name safety
+PASS ELRS 3.6.3 replay: 27 frames, 21 menu slots including multichunk choices

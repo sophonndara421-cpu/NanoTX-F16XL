@@ -1,10 +1,12 @@
-/* NanoTX F-16XL | dbloemhard ESP32C3-TX, derived from kkbin505 SimpleTX
+/* NanoTX F-16XL — ESP32-C3 ELRS handset firmware.
+ * Derived from dbloemhard's ESP32C3-TX, itself from kkbin505's SimpleTX.
  * GPL-3.0-or-later. See LICENSE. No warranty. Bench validation required.
  * Arduino ESP32-C3, USB CDC On Boot Enabled, U8g2. No BLE on this profile.
  */
 #include <Arduino.h>
 #include <Preferences.h>
 #include <esp_timer.h>
+#include <esp_task_wdt.h>
 #include "hardware.h"
 #include "flight.h"
 #include "oled.h"
@@ -19,7 +21,7 @@
 struct Report {
     crsfLinkStats link;
     crsfBatteryTelemetry battery;
-    uint32_t errors, missed, peakLate, nominal, stamp;
+    uint32_t errors, missed, peakLate, nominal, stamp, drops;
     bool module, telemetry, sync, trip;
 };
 Handset transmitter;
@@ -40,16 +42,37 @@ bool calibrated=false, calibrating=false, lowRate=false, reflex=false;
 float txV=0;
 uint32_t calStart=0, armedAt=0, noticeAt=0;
 const char *notice="";
+volatile uint32_t dropsCommands=0, dropsResponses=0;
+bool wdtSubscribed=false;
+volatile bool passthroughRequested=false; // set by USB CLI, consumed by radioTask
+volatile bool passthroughExit=false;      // set by BOOT press
+volatile uint32_t passthroughBaud=115200; // CLI-selected bridge baud
 
 void wakeRadio(void*) { xTaskNotifyGive(radioHandle); }
 void radioTask(void*) {
-    radio.begin(ELRS_RX,ELRS_TX,false);
+    if(wdtSubscribed)esp_task_wdt_add(nullptr);
+    radio.begin(ELRS_RX,ELRS_TX);
     uint32_t due=micros(),missed=0,peakLate=0;
     flight::Guard guard;
     flight::Snapshot latest{};
     for(auto &v:latest.ch)v=172;
     latest.ch[0]=latest.ch[1]=latest.ch[3]=992;
     for(;;) {
+        if(wdtSubscribed)esp_task_wdt_reset();
+        // Passthrough suspends all RC/config traffic; the module UART is a raw
+        // pipe between USB and the radio until the request is cleared. The
+        // guard already guarantees a disarmed snapshot leaves the queues.
+        if(passthroughRequested) {
+            if(!radio.passthroughActive())radio.passthroughBegin(passthroughBaud);
+            radio.passthroughService();
+            if(passthroughExit) {
+                radio.passthroughEnd();
+                passthroughExit=false;
+                passthroughRequested=false;
+                due=micros()+CRSF_TIME_BETWEEN_FRAMES_US;
+            }
+            vTaskDelay(1); // yield: raw bridge must not starve the UI task
+        } else {
         const uint32_t now=micros();
         const uint32_t late=now-due;
         if(int32_t(late)>0 && late>peakLate)peakLate=late;
@@ -63,23 +86,24 @@ void radioTask(void*) {
             radio.crsfSendQueuedCommand(); // extra short config packet, never replaces RC
         }
         radio.crsfReadTelemetry();
-        while(radio.telemetryQueue.pop(cmd))xQueueSend(responses,&cmd,0);
+        while(radio.telemetryQueue.pop(cmd))if(xQueueSend(responses,&cmd,0)!=pdTRUE)dropsResponses=dropsResponses+1;
         uint32_t period=radio.crsfNextInterval();
         due=flight::advance(due,now,period,missed);
         Report r{radio.linkStats,radio.rxBattery,radio.crcErrorCount,missed,peakLate,
-                 radio.nominalUs(),millis(),radio.moduleConnected,radio.telemetryActive,
-                 radio.crsfShotLocked,guard.trip};
+                 radio.nominalUs(),millis(),dropsCommands+dropsResponses,radio.moduleConnected,
+                 radio.telemetryActive,radio.crsfShotLocked,guard.trip};
         xQueueOverwrite(reports,&r);
         int32_t wait=int32_t(due-micros());
         if(wait<60){++missed;due=micros()+period;wait=period;}
-        ESP_ERROR_CHECK(esp_timer_start_once(timerHandle,wait));
+        if(esp_timer_start_once(timerHandle,wait)!=ESP_OK)due=now+period; // never block with no wakeup
         ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
+        } // end normal-traffic branch
     }
 }
 void displayTask(void*) {
     for(;;){
         ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
-        display.sendBuffer();  // sole physical flush after startup
+        flushDisplay();  // sole physical flush after startup (panel U8g2 instance)
         xSemaphoreGive(framebuffer);
     }
 }
@@ -123,6 +147,74 @@ void acquire(){
     if(millis()-last>=100){last=millis();txV=float(samplePin(ANALOG_PIN_VOLTAGE))/flight::bound(s.voltageScale,100,2000);}
 }
 void message(const char *text){notice=text;noticeAt=millis();}
+
+// ---------------------------------------------------------------------------
+// USB bench CLI. Line-oriented commands on the CDC console, disarmed only:
+//   status            link summary
+//   model N           switch to profile slot N (0-based)
+//   save              persist current settings into the active slot
+//   reset N           factory-reset slot N in RAM (persist with 'model N;save')
+//   passthrough [baud] raw UART bridge to the radio module (exit: BOOT button)
+//   log               one-line telemetry snapshot
+// While the bridge is up the CLI never reads the stream: the radio task owns
+// Serial, and an in-band escape would risk corrupting binary firmware uploads.
+// ---------------------------------------------------------------------------
+char cliBuf[48];
+uint8_t cliLen=0;
+
+void cliPrint(const char *s){Serial.println(s);}
+
+void cliStatus(){
+    char b[96];
+    snprintf(b,sizeof b,"mod=%s lq=%u rssi=%d snr=%d tlm=%s bat=%.1fV txV=%.2f armed=%d prof=%u",
+             state.module?"yes":"no",state.link.uplinkLQ,state.link.uplinkRssi1,
+             state.link.uplinkSNR,state.telemetry?"yes":"no",
+             state.battery.active?state.battery.voltageV:0.0,txV,lockState.armed,
+             transmitter.activeProfile());
+    cliPrint(b);
+}
+
+void benchCli() {
+    if(passthroughRequested)return; // radio task owns Serial while bridging
+    while(Serial.available()>0){
+        int c=Serial.read();
+        if(c<0)break;
+        if(c=='\n'||c=='\r'){
+            cliBuf[cliLen]=0;
+            if(cliLen){
+                char cmd[16];int arg=-1;
+                int n=sscanf(cliBuf,"%15s %d",cmd,&arg);
+                if(!strcmp(cmd,"status"))cliStatus();
+                else if(!strcmp(cmd,"log"))cliStatus();
+                else if(!strcmp(cmd,"model")&&n==2){
+                    bool ok=!lockState.armed && transmitter.switchProfile(uint8_t(arg));
+                    cliPrint(ok?"MODEL SET":"MODEL BUSY/INVALID");
+                }
+                else if(!strcmp(cmd,"save")){
+                    bool ok=!lockState.armed && transmitter.storeProfile(transmitter.activeProfile());
+                    cliPrint(ok?"SAVED":"SAVE BUSY/INVALID");
+                }
+                else if(!strcmp(cmd,"reset")&&n==2){
+                    bool ok=!lockState.armed;
+                    if(ok)transmitter.factoryResetProfile(uint8_t(arg));
+                    cliPrint(ok?"RESET IN RAM":"BUSY/INVALID");
+                }
+                else if(!strcmp(cmd,"passthrough")){
+                    if(lockState.armed){cliPrint("DISARM FIRST");}
+                    else if(!state.module){cliPrint("NO MODULE");}
+                    else if(n==2 && (arg<9600 || arg>2000000)){cliPrint("BAD BAUD");}
+                    else {passthroughBaud=uint32_t(n==2?arg:115200);passthroughExit=false;passthroughRequested=true;cliPrint("PASSTHROUGH ON (BOOT exits)");}
+                }
+                else if(!strcmp(cmd,"help"))cliPrint("status log model N save reset N passthrough [baud]");
+                else cliPrint("ERR");
+                cliLen=0;
+            }
+            continue;
+        }
+        if(cliLen<sizeof cliBuf-1)cliBuf[cliLen++]=(char)c;
+        else cliLen=0; // overflow: drop the line
+    }
+}
 void runCalibration(uint32_t elapsed){
     static uint32_t sums[4],count;
     static int minCenter[4],maxCenter[4];
@@ -146,7 +238,10 @@ void runCalibration(uint32_t elapsed){
         for(int i=0;i<4;i++)if(maxCenter[i]-minCenter[i]>160)ok=false;
         Preferences p;
         if(ok){
-            ok=p.begin("nano_cal1",false) && p.putBytes("axes",&trial,sizeof trial)==sizeof trial;
+            flight::CalRecord rec{};
+            rec.cal=trial;
+            flight::seal(rec);
+            ok=p.begin("nano_cal1",false) && p.putBytes("rec",&rec,sizeof rec)==sizeof rec;
             p.end();
         }
         if(ok){calibration=trial;calibrated=true;}
@@ -174,6 +269,7 @@ void controls(uint32_t now){
     bool armDown=digitalRead(DIGITAL_PIN_SWITCH_ARM)==LOW;
     uint32_t boot=bootKey.poll(digitalRead(DIGITAL_PIN_BUTTON)==LOW,now);
     uint32_t mode=modeKey.poll(digitalRead(DIGITAL_PIN_SWITCH_AUX2)==LOW,now);
+    if(passthroughRequested && boot>=BTN_SHORT_PRESS && !bootKey.down)passthroughExit=true; // BOOT ends the raw bridge
     bool idle=flight::demand(s,sticks)==0 && flight::demand(s,instant)==0;
     bool wasArmed=lockState.armed;
     bool eligible=calibrated && !calibrating && currentScreen==MAIN_PAGE &&
@@ -197,14 +293,13 @@ void controls(uint32_t now){
         if(!state.module || nav==6){currentScreen=ELRS_STATS;menuState=MENU_BROWSE;}
         return;
     }
-    bool unused=false;
-    if(nav)handleNavigation(nav,transmitter,elrs,unused,calibrating);
+    if(nav)handleNavigation(nav,transmitter,elrs,calibrating);
     if(!s.elevonMix)reflex=false;
     if(calibrating){calStart=now;calibrated=false;reflex=false;lockState.reset();runCalibration(0);}
 }
 void render(uint32_t now){
     static uint32_t lastDraw=0;
-    if(now-lastDraw<100 || xSemaphoreTake(framebuffer,0)!=pdTRUE)return;
+    if(now-lastDraw<100)return;
     lastDraw=now;
     if(calibrating){
         uint32_t t=now-calStart;
@@ -222,22 +317,37 @@ void render(uint32_t now){
     case CHANNEL_MENU:drawMenuScreen(transmitter.handsetSettingsMenu);break;
     case ELRS_MENU:drawMenuScreen(elrs.txModule.params);break;
     case MODEL_FINDER:drawModelFinderScreen(state.link.uplinkRssi1,state.telemetry,flight::bound((state.link.uplinkRssi1+110)*100/70,0,100));break;
-    case DIAGNOSTICS:drawDiagnostics(state.nominal,state.peakLate,state.missed,state.errors);break;
+    case DIAGNOSTICS:drawDiagnostics(state.nominal,state.peakLate,state.missed,state.errors,state.drops);break;
     default:display.clearBuffer();break;
     }
+    // Hand the finished frame to the panel. If the previous flush is still on the
+    // wire, drop this frame instead of blocking the control loop on I2C.
+    if(xSemaphoreTake(framebuffer,0)!=pdTRUE)return;
+    copyFrameToPanel();
     xTaskNotifyGive(displayHandle);
 }
 void setup(){
     analogReadResolution(12);analogSetAttenuation(ADC_11db);
+    // One watchdog covers loop() and the CRSF task; display flush is intentionally not subscribed.
+    // IDF5 config-struct API; the legacy two-arg form was removed in esp32 core 3.x.
+    esp_task_wdt_config_t wdt{.timeout_ms=3000,.idle_core_mask=0,.trigger_panic=true};
+    if(esp_task_wdt_init(&wdt)==ESP_OK||esp_task_wdt_reconfigure(&wdt)==ESP_OK){
+        wdtSubscribed=true;
+        esp_task_wdt_add(nullptr); // loop() task
+    }
     for(auto pin:pins)pinMode(pin,INPUT);
     pinMode(ANALOG_PIN_VOLTAGE,INPUT);
     pinMode(DIGITAL_PIN_SWITCH_ARM,INPUT_PULLUP);pinMode(DIGITAL_PIN_SWITCH_AUX2,INPUT_PULLUP);
     pinMode(DIGITAL_PIN_BUTTON,INPUT_PULLUP);pinMode(DIGITAL_PIN_LED,OUTPUT);
     digitalWrite(DIGITAL_PIN_LED,HIGH);
     Preferences p;
-    calibrated=p.begin("nano_cal1",true) && p.getBytes("axes",&calibration,sizeof calibration)==sizeof calibration && calibration.valid();
+    flight::CalRecord rec{};
+    calibrated=p.begin("nano_cal1",true) && p.getBytes("rec",&rec,sizeof rec)==sizeof rec && flight::verify(rec);
     p.end();
+    if(calibrated)calibration=rec.cal;
     transmitter.loadGlobalSettings(true);
+    transmitter.loadProfiles(); // also restores the last active model slot
+    lowRate=false;reflex=false; // profiles must never power up with stale switch state
     initDisplay();drawBootLogo();display.sendBuffer();
     framebuffer=xSemaphoreCreateBinary();
     outputs=xQueueCreate(1,sizeof(flight::Snapshot));reports=xQueueCreate(1,sizeof(Report));
@@ -250,6 +360,8 @@ void setup(){
     if(xTaskCreate(radioTask,"crsf",6144,nullptr,6,&radioHandle)!=pdPASS)abort();
 }
 void loop(){
+    if(wdtSubscribed)esp_task_wdt_reset();
+    benchCli();
     frame.sampled=micros(); // A delayed acquisition must not refresh the watchdog.
     acquire();
     xQueueReceive(reports,&state,0);
@@ -265,10 +377,11 @@ void loop(){
         crsfPacket pkt{};
         if(xQueueReceive(responses,&pkt,0)==pdTRUE)mirror.telemetryQueue.push(pkt.data,pkt.length);
         elrs.update(currentScreen==ELRS_MENU);
-        if(mirror.commandQueue.pop(pkt))xQueueSend(commands,&pkt,0);
+        if(mirror.commandQueue.pop(pkt)){if(xQueueSend(commands,&pkt,0)!=pdTRUE)dropsCommands=dropsCommands+1;}
     }
     bool warn=!state.telemetry || !state.link.uplinkLQ || (txV>1 && txV<WARNING_VOLTAGE) ||
               (state.battery.active && state.battery.voltageV>9 && state.battery.voltageV<14.0f);
+    if(passthroughRequested)warn=true; // visible: LED strobes while the radio is a raw pipe
     digitalWrite(DIGITAL_PIN_LED,(warn ? ((now/200)&1) : lockState.armed)?LOW:HIGH);
     render(now);
     vTaskDelay(1);

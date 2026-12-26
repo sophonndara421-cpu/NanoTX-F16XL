@@ -164,8 +164,11 @@ void ELRS::parseElrsStatusPacket(uint8_t rxBuffer[], uint8_t length) {
     }
     elrsStatus.statusMessage[charCounter] = '\0';
 
-    // Update menu item 0, which is repurposed as our menu title
-    snprintf(txModule.params[0].choices[0].text, sizeof(txModule.params[0].choices[0].text), "Pkts: %u/%u", elrsStatus.packetsGood, elrsStatus.packetsBad);
+    // Update menu item 0, which is repurposed as our menu title (only once the menu exists;
+    // the fixed array makes this write in-bounds either way, but it is meaningless pre-load)
+    if (txModule.params.paramCount > 0)
+        snprintf(txModule.params[0].choices[0].text, sizeof(txModule.params[0].choices[0].text),
+                 "Pkts: %u/%u", unsigned(elrsStatus.packetsGood), unsigned(elrsStatus.packetsBad));
 
 #ifdef ELRSDEBUG
     // Debug output
@@ -311,6 +314,7 @@ void ELRS::clearModule() {
 
 
 void ELRS::editParamSave() {
+    if (txModule.params.paramCount == 0 || txModule.params.selectedParam >= txModule.params.paramCount) return;
     sendCommand(txModule.params.selectedParam, txModule.params.editValue); // This will queue the command to update the parameter
     txModule.params[txModule.params.selectedParam].currentVal = txModule.params.editValue; // updating the local value manually - will update via the refreshStack too
 
@@ -331,7 +335,11 @@ void ELRS::editParamSave() {
     }
 
     lastParameterQueryTime = millis();
-    lastHandshakeTime +=100;
+    // Defer the next status poll ~100ms like ELRS upstream (linkstatTimeout =
+    // fieldTimeout + 100) so the module EEPROM write isn't disturbed. The
+    // check is (now - lastHandshakeTime > 1000), so pushing the stamp back is
+    // what defers it; adding would fire early and can wrap the unsigned math.
+    lastHandshakeTime = millis() - 900;
 }
 
 // Call this function when the user clicks a COMMAND item or clicks confirm while in a popup

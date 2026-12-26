@@ -1,3 +1,2 @@
-Board esp32:esp32:esp32c3:CDCOnBoot=cdc; Arduino CLI 1.6.1; ESP32 core 3.2.0; U8g2 2.36.19; NanoTrial
-Sketch uses 400588 bytes (30%) of program storage space. Maximum is 1310720 bytes.
-Global variables use 128568 bytes (39%) of dynamic memory, leaving 199112 bytes for local variables. Maximum is 327680 bytes.
+Sketch uses 421928 bytes (32%) of program storage space. Maximum is 1310720 bytes.
+Global variables use 102616 bytes (31%) of dynamic memory, leaving 225064 bytes for local variables. Maximum is 327680 bytes.

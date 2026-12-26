@@ -16,7 +16,7 @@ Bytes packet(Bytes body){Bytes f={0xea,uint8_t(body.size()+1)}; f.insert(f.end()
 void send(CRSF &r,const Bytes& f){for(uint8_t b:f)Serial0.rx.push_back(b);r.crsfReadTelemetry();}
 extern uint8_t crsf_crc8(const uint8_t *,uint8_t);
 void protocol(){
-    CRSF r{};r.begin(20,21,false);std::mt19937 gen(177);
+    CRSF r{};r.begin(20,21);std::mt19937 gen(177);
     for(int i=0;i<256;i++){
         uint8_t x=uint8_t(i);assert(crsf_crc8(&x,1)==packet({x}).back());
     }
@@ -57,6 +57,10 @@ void controlsTest(){
     assert(m.paramCount<48 && m.findParamByLabel("Thr Trim")==-1 && m.findParamByLabel("Thr Low")==-1);
     for(int i=0;i<m.paramCount;i++)assert(strlen(m[i].label)<=15);
     m.selectedParam=m.findParamByLabel("Ail Trim");m.editValue=-7;h.saveGlobalSettings();assert(s.subTrim[0]==-7);s.subTrim[0]=0;
+    // A non-channel label must never leak into the channel branch
+    m.selectedParam=m.findParamByLabel("ADC Filter");m.editValue=0;h.saveGlobalSettings();
+    assert(s.subTrim[0]==0 && s.subTrim[3]==0 && s.reverse[3]==false && s.endpointHigh[3]==100);
+    m.selectedParam=m.findParamByLabel("ADC Filter");m.editValue=1;h.saveGlobalSettings();assert(s.adcFilter);
     printf("PASS %d settings slots, signed NVS save/reload, no motor subtrim\n",m.paramCount);
     Axis a{450,1800,3650};assert(a.valid() && a.scale(1800)==0 && a.scale(0)==-1024 && a.scale(4095)==1024 && a.scale(1125)==-512);
     a.lo=1790;assert(!a.valid());int v[]={0,4095,1711,1711,1711,1711,1711,1711,1711,1711};assert(trimmed(v)==1711);
@@ -107,7 +111,7 @@ void controlsTest(){
     puts("PASS held boot, high during press, dwell, deliberate arm, press-to-cut, lockout, time wrap, stale latch and module loss");
 }
 void replay(const char *path){
-    us=4000000;CRSF r{};r.begin(20,21,false);ELRS e(r);e.update(false);e.update(false);
+    us=4000000;CRSF r{};r.begin(20,21);ELRS e(r);e.update(false);e.update(false);
     send(r,packet({0x29,0xea,0xee,'T','X',0,'E','L','R','S',0,0,0,0,0,3,6,3,20,1}));e.update(false);r.commandQueue.clear();
     us+=550000;e.update(false);
     std::ifstream log(path);assert(log.good());int count=0;std::string line;
@@ -122,6 +126,75 @@ void replay(const char *path){
     auto &m=e.txModule.params;
     assert(e.ready() && m.paramCount==21 && count==27 && m[1].choicesCount==10);
     assert(!strcmp(m[20].label,"3.6.3 ISM2G4") && m[13].choicesCount==22 && m[1].type==CRSF_TEXT_SELECTION);
-    printf("PASS dbloemhard ELRS 3.6.3 replay: %d frames, %d menu slots including multichunk choices\n",count,m.paramCount);
+    printf("PASS ELRS 3.6.3 replay: %d frames, %d menu slots including multichunk choices\n",count,m.paramCount);
 }
-int main(int argc,char**argv){assert(argc==2);protocol();controlsTest();replay(argv[1]);}
+void profilesTest(){
+    Handset h{};h.loadGlobalSettings(true);auto &s=h.globalSettings;
+    // Defaults seed; slot not yet known
+    assert(s.modelId==0 && s.elevonMix && !h.profileExists(0));
+    // Store the active settings into slot 0, then diverge and switch back
+    assert(h.storeProfile(0) && h.profileExists(0));
+    int before[2];before[0]=s.deadband;before[1]=s.lowRatePct;
+    s.deadband=60;s.lowRatePct=40;s.channelMode=3;
+    assert(h.activeProfile()==0);
+    assert(h.switchProfile(0) && s.deadband==before[0] && s.lowRatePct==before[1] && s.channelMode==2);
+    // Empty slot rejects switching; out-of-range always rejects
+    assert(!h.switchProfile(1) && !h.switchProfile(4) && !h.switchProfile(255));
+    // Cross-slot copy: diverge, save into slot 1, switch, compare
+    s.deadband=75;h.storeProfile(1);
+    assert(h.switchProfile(0) && s.deadband==before[0]);
+    assert(h.switchProfile(1) && s.deadband==75);
+    h.switchProfile(0);
+    // Factory reset restores defaults in RAM, does not touch the active slot
+    h.factoryResetProfile(1);
+    assert(h.profileExists(1) && s.deadband==before[0]); // active slot untouched
+    assert(h.switchProfile(1) && s.deadband==25 && s.lowRatePct==65);
+    h.switchProfile(0);
+    // Envelope tamper detection: flip one byte inside the record, checksum must fail
+    {
+        ModelRecord rec{};rec.settings=s;strcpy(rec.name,"T");
+        ModelEnvelope env{};sealModelEnvelope(env,rec);
+        assert(verifyModelEnvelope(env));
+        uint8_t *bytes=reinterpret_cast<uint8_t*>(&env);
+        bytes[offsetof(ModelEnvelope,rec)+sizeof(ModelRecord)/2]^=0x40;
+        assert(!verifyModelEnvelope(env));
+    }
+    // Wrong magic and wrong version rejected
+    {
+        ModelRecord rec{};ModelEnvelope env{};sealModelEnvelope(env,rec);
+        env.magic^=1;assert(!verifyModelEnvelope(env));
+        ModelEnvelope env2{};sealModelEnvelope(env2,rec);env2.version++;assert(!verifyModelEnvelope(env2));
+    }
+    // Name truncation safety: an unterminated fill must come back terminated
+    {
+        ModelRecord rec{};memset(rec.name,'A',sizeof rec.name);
+        ModelEnvelope env{};sealModelEnvelope(env,rec);
+        assert(env.rec.name[sizeof(env.rec.name)-1]=='\0');
+    }
+    // Hardened envelope: unterminated name in the record itself is rejected
+    {
+        ModelEnvelope env{};memset(&env,0,sizeof env);
+        env.magic=MODEL_MAGIC;env.version=MODEL_VERSION;env.bytes=sizeof(ModelRecord);
+        memset(env.rec.name,'A',sizeof env.rec.name); // no NUL anywhere
+        env.checksum=0;
+        assert(!verifyModelEnvelope(env));
+        // Out-of-range stored slot rejected
+        ModelEnvelope env2{};ModelRecord rec2{};rec2.settings=s;rec2.settings.modelId=9;
+        sealModelEnvelope(env2,rec2);env2.rec.settings.modelId=9; // bypass seal normalization
+        env2.checksum=0;
+        assert(!verifyModelEnvelope(env2));
+    }
+    // Boot-restore: a fresh Handset with an empty store boots to slot 0 defaults;
+    // after switching to slot 1, a re-created Handset restores slot 1.
+    {
+        Handset a{};a.loadGlobalSettings(true);a.loadProfiles();
+        assert(a.activeProfile()==0 && a.globalSettings.deadband==25);
+        assert(a.storeProfile(0) && a.storeProfile(1));
+        assert(a.switchProfile(1) && a.globalSettings.deadband==25);
+        a.globalSettings.deadband=55;a.storeProfile(1); // make slot 1 distinctive
+        Handset b{};b.loadProfiles();
+        assert(b.activeProfile()==1 && b.globalSettings.deadband==55);
+    }
+    puts("PASS profiles: slots, switching, factory reset, tamper/magic/version rejection, name safety");
+}
+int main(int argc,char**argv){assert(argc==2);protocol();controlsTest();profilesTest();replay(argv[1]);}
