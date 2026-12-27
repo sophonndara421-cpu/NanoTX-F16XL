@@ -90,7 +90,7 @@ void radioTask(void*) {
         uint32_t period=radio.crsfNextInterval();
         due=flight::advance(due,now,period,missed);
         Report r{radio.linkStats,radio.rxBattery,radio.crcErrorCount,missed,peakLate,
-                 radio.nominalUs(),millis(),dropsCommands+dropsResponses,radio.moduleConnected,
+                 radio.nominalUs(),millis(),dropsCommands+dropsResponses+radio.commandQueueDropCount+radio.telemetryQueueDropCount,radio.moduleConnected,
                  radio.telemetryActive,radio.crsfShotLocked,guard.trip};
         xQueueOverwrite(reports,&r);
         int32_t wait=int32_t(due-micros());
@@ -322,7 +322,7 @@ void render(uint32_t now){
     case CHANNEL_MENU:drawMenuScreen(transmitter.handsetSettingsMenu);break;
     case ELRS_MENU:drawMenuScreen(elrs.txModule.params);break;
     case MODEL_FINDER:drawModelFinderScreen(state.link.uplinkRssi1,state.telemetry,flight::bound((state.link.uplinkRssi1+110)*100/70,0,100));break;
-    case DIAGNOSTICS:drawDiagnostics(state.nominal,state.peakLate,state.missed,state.errors,state.drops);break;
+    case DIAGNOSTICS:drawDiagnostics(state.nominal,state.peakLate,state.missed,state.errors,state.drops+mirror.commandQueueDropCount+mirror.telemetryQueueDropCount);break;
     default:display.clearBuffer();break;
     }
     // Hand the finished frame to the panel. If the previous flush is still on the
@@ -380,7 +380,7 @@ void loop(){
     xQueueOverwrite(outputs,&frame);
     if(!lockState.armed){
         crsfPacket pkt{};
-        if(xQueueReceive(responses,&pkt,0)==pdTRUE)mirror.telemetryQueue.push(pkt.data,pkt.length);
+        if(xQueueReceive(responses,&pkt,0)==pdTRUE && !mirror.telemetryQueue.push(pkt.data,pkt.length))++mirror.telemetryQueueDropCount;
         elrs.update(currentScreen==ELRS_MENU);
         if(mirror.commandQueue.pop(pkt)){if(xQueueSend(commands,&pkt,0)!=pdTRUE)dropsCommands=dropsCommands+1;}
     }

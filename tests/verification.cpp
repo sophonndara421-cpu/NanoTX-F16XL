@@ -51,6 +51,18 @@ void protocol(){
     uint32_t slips=0;assert(advance(0xffffff00,0xffffff10,2000,slips)==1744 && !slips);assert(advance(10,3000,2000,slips)==5000 && slips==1);
     puts("PASS 250/500 Hz timing feedback +/- offsets, one-shot consumption, expiry, wrap and overrun");
 }
+void queueDropsTest(){
+    CRSF r{};r.begin(20,21);
+    auto command=packet({0x2d,1,2});
+    auto response=packet({0x29,1,2});
+    for(int i=0;i<7;i++){r.crsfQueuePacket(command.data(),command.size());send(r,response);}
+    assert(r.commandQueueDropCount==0 && r.telemetryQueueDropCount==0);
+    r.crsfQueuePacket(command.data(),command.size());send(r,response);
+    assert(r.commandQueueDropCount==1 && r.telemetryQueueDropCount==1);
+    r.begin(20,21);
+    assert(r.commandQueueDropCount==0 && r.telemetryQueueDropCount==0);
+    puts("PASS CRSF queue overflow counters and reset");
+}
 void controlsTest(){
     Handset h{};h.loadGlobalSettings(true);auto &s=h.globalSettings;auto &m=h.handsetSettingsMenu;
     assert(s.elevonMix && s.channelMode==2 && s.throttleCentered && s.adcFilter && s.deadband==25 && s.rollWeight==75);
@@ -234,4 +246,4 @@ void profileMenuStartupTest(){
     }
     puts("PASS restored profile values match the startup settings menu");
 }
-int main(int argc,char**argv){assert(argc==2);protocol();controlsTest();profilesTest();profileMenuStartupTest();replay(argv[1]);}
+int main(int argc,char**argv){assert(argc==2);protocol();queueDropsTest();controlsTest();profilesTest();profileMenuStartupTest();replay(argv[1]);}
