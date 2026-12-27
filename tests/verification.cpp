@@ -1,6 +1,7 @@
 ﻿// SPDX-License-Identifier: GPL-3.0-or-later
 #include "flight.h"
 #include "elrs.h"
+#include <Preferences.h>
 #include <fstream>
 #include <sstream>
 #include <cmath>
@@ -216,6 +217,9 @@ void profilesTest(){
         a.globalSettings.deadband=55;a.storeProfile(1); // make slot 1 distinctive
         Handset b{};b.loadProfiles();
         assert(b.activeProfile()==1 && b.globalSettings.deadband==55);
+        Preferences::failBlobReads=true;
+        Handset failed{};assert(!failed.loadProfiles());
+        Preferences::failBlobReads=false;
     }
     puts("PASS profiles: slots, switching, factory reset, tamper/magic/version rejection, name safety");
 }

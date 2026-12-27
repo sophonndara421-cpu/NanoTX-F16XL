@@ -39,6 +39,7 @@ flight::Filter filters[4];
 const uint8_t pins[4]={STICK_LEFT_X,STICK_LEFT_Y,STICK_RIGHT_X,STICK_RIGHT_Y};
 int sticks[4]{}, instant[4]{}, raw[4]{};
 bool calibrated=false, calibrating=false, lowRate=false, reflex=false;
+bool profileLoadError=false;
 float txV=0;
 uint32_t calStart=0, armedAt=0, noticeAt=0;
 const char *notice="";
@@ -317,7 +318,7 @@ void render(uint32_t now){
     case MAIN_PAGE: {
         const char *flag=now-noticeAt<1800 && *notice ? notice : !calibrated?"CAL REQUIRED":
             !state.module?"NO MODULE":state.trip?"INPUT STALE":
-            !lockState.armed && flight::demand(transmitter.globalSettings,sticks)?"THR HIGH!":"";
+            !lockState.armed && flight::demand(transmitter.globalSettings,sticks)?"THR HIGH!":profileLoadError?"PROFILE ERR":"";
         drawHomeScreen(txV,mirror,lockState.armed,lowRate,reflex,flag,
                        lockState.armed?(now-armedAt)/1000:0,flight::demand(transmitter.globalSettings,sticks));
         break;}
@@ -354,7 +355,7 @@ void setup(){
     calibrated=p.begin("nano_cal1",true) && p.getBytes("rec",&rec,sizeof rec)==sizeof rec && flight::verify(rec);
     p.end();
     if(calibrated)calibration=rec.cal;
-    transmitter.loadProfiles(); // also restores the last active model slot
+    profileLoadError=!transmitter.loadProfiles(); // also restores the last active model slot
     transmitter.loadGlobalSettings(true);
     lowRate=false;reflex=false; // profiles must never power up with stale switch state
     initDisplay();drawBootLogo();display.sendBuffer();
