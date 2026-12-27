@@ -187,7 +187,7 @@ void benchCli() {
                 if(!strcmp(cmd,"status"))cliStatus();
                 else if(!strcmp(cmd,"log"))cliStatus();
                 else if(!strcmp(cmd,"model")&&n==2){
-                    bool ok=!lockState.armed && transmitter.switchProfile(uint8_t(arg));
+                    bool ok=!lockState.armed && arg>=0 && arg<MODEL_PROFILE_COUNT && transmitter.switchProfile(uint8_t(arg));
                     cliPrint(ok?"MODEL SET":"MODEL BUSY/INVALID");
                 }
                 else if(!strcmp(cmd,"save")){
@@ -195,7 +195,7 @@ void benchCli() {
                     cliPrint(ok?"SAVED":"SAVE BUSY/INVALID");
                 }
                 else if(!strcmp(cmd,"reset")&&n==2){
-                    bool ok=!lockState.armed;
+                    bool ok=!lockState.armed && arg>=0 && arg<MODEL_PROFILE_COUNT;
                     if(ok)transmitter.factoryResetProfile(uint8_t(arg));
                     cliPrint(ok?"RESET IN RAM":"BUSY/INVALID");
                 }
