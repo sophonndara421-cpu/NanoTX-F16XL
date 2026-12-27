@@ -99,8 +99,8 @@ void radioTask(void*) {
         xQueueOverwrite(reports,&r);
         int32_t wait=int32_t(due-micros());
         if(wait<60){++missed;due=micros()+period;wait=period;}
-        if(esp_timer_start_once(timerHandle,wait)!=ESP_OK)due=now+period; // never block with no wakeup
-        ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
+        if(esp_timer_start_once(timerHandle,wait)==ESP_OK)ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
+        else {due=micros()+period;vTaskDelay(1);}
         } // end normal-traffic branch
     }
 }
