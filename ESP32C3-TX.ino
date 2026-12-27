@@ -266,10 +266,15 @@ uint8_t stickNavigation(uint32_t now){
 }
 void controls(uint32_t now){
     auto &s=transmitter.globalSettings;
+    bool bridging=passthroughRequested;
     bool armDown=digitalRead(DIGITAL_PIN_SWITCH_ARM)==LOW;
     uint32_t boot=bootKey.poll(digitalRead(DIGITAL_PIN_BUTTON)==LOW,now);
     uint32_t mode=modeKey.poll(digitalRead(DIGITAL_PIN_SWITCH_AUX2)==LOW,now);
-    if(passthroughRequested && boot>=BTN_SHORT_PRESS && !bootKey.down)passthroughExit=true; // BOOT ends the raw bridge
+    if(bridging){
+        if(boot>=BTN_SHORT_PRESS)passthroughExit=true; // BOOT ends the raw bridge
+        lockState.reset();
+        return;
+    }
     bool idle=flight::demand(s,sticks)==0 && flight::demand(s,instant)==0;
     bool wasArmed=lockState.armed;
     bool eligible=calibrated && !calibrating && currentScreen==MAIN_PAGE &&
