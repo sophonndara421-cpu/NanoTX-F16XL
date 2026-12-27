@@ -280,6 +280,7 @@ void CRSF::passthroughBegin(uint32_t baud) {
     rxExpectedLen = 0;
     syncPacketReceived = false;
     crsfShotLocked = false;
+    moduleConnected = false;
     telemetryActive = false;
     rxBattery.active = false;
     ELRS_PORT.updateBaudRate(baud);

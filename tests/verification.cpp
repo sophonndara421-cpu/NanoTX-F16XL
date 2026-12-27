@@ -63,6 +63,16 @@ void queueDropsTest(){
     assert(r.commandQueueDropCount==0 && r.telemetryQueueDropCount==0);
     puts("PASS CRSF queue overflow counters and reset");
 }
+void passthroughStateTest(){
+    CRSF r{};r.begin(20,21);
+    send(r,packet({0x14,60,80,97,250,0,4,3,70,98,253}));
+    send(r,packet({8,0,168,1,2,1,2,3,72}));
+    assert(r.moduleConnected && r.telemetryActive && r.rxBattery.active);
+    r.passthroughBegin(115200);
+    assert(!r.moduleConnected && !r.telemetryActive && !r.rxBattery.active);
+    r.passthroughEnd();
+    puts("PASS passthrough clears stale link state");
+}
 void controlsTest(){
     Handset h{};h.loadGlobalSettings(true);auto &s=h.globalSettings;auto &m=h.handsetSettingsMenu;
     assert(s.elevonMix && s.channelMode==2 && s.throttleCentered && s.adcFilter && s.deadband==25 && s.rollWeight==75);
@@ -246,4 +256,4 @@ void profileMenuStartupTest(){
     }
     puts("PASS restored profile values match the startup settings menu");
 }
-int main(int argc,char**argv){assert(argc==2);protocol();queueDropsTest();controlsTest();profilesTest();profileMenuStartupTest();replay(argv[1]);}
+int main(int argc,char**argv){assert(argc==2);protocol();queueDropsTest();passthroughStateTest();controlsTest();profilesTest();profileMenuStartupTest();replay(argv[1]);}

@@ -64,6 +64,10 @@ void radioTask(void*) {
         // guard already guarantees a disarmed snapshot leaves the queues.
         if(passthroughRequested) {
             if(!radio.passthroughActive())radio.passthroughBegin(passthroughBaud);
+            Report r{radio.linkStats,radio.rxBattery,radio.crcErrorCount,missed,peakLate,
+                     radio.nominalUs(),millis(),dropsCommands+dropsResponses+radio.commandQueueDropCount+radio.telemetryQueueDropCount,radio.moduleConnected,
+                     radio.telemetryActive,radio.crsfShotLocked,guard.trip};
+            xQueueOverwrite(reports,&r);
             radio.passthroughService();
             if(passthroughExit) {
                 radio.passthroughEnd();
