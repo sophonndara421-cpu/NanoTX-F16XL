@@ -39,6 +39,7 @@ flight::Filter filters[4];
 const uint8_t pins[4]={STICK_LEFT_X,STICK_LEFT_Y,STICK_RIGHT_X,STICK_RIGHT_Y};
 int sticks[4]{}, instant[4]{}, raw[4]{};
 bool calibrated=false, calibrating=false, lowRate=false, reflex=false;
+bool profileLoadError=false;
 float txV=0;
 uint32_t calStart=0, armedAt=0, noticeAt=0;
 const char *notice="";
@@ -64,6 +65,10 @@ void radioTask(void*) {
         // guard already guarantees a disarmed snapshot leaves the queues.
         if(passthroughRequested) {
             if(!radio.passthroughActive())radio.passthroughBegin(passthroughBaud);
+            Report r{radio.linkStats,radio.rxBattery,radio.crcErrorCount,missed,peakLate,
+                     radio.nominalUs(),millis(),dropsCommands+dropsResponses+radio.commandQueueDropCount+radio.telemetryQueueDropCount,radio.moduleConnected,
+                     radio.telemetryActive,radio.crsfShotLocked,guard.trip};
+            xQueueOverwrite(reports,&r);
             radio.passthroughService();
             if(passthroughExit) {
                 radio.passthroughEnd();
@@ -90,13 +95,13 @@ void radioTask(void*) {
         uint32_t period=radio.crsfNextInterval();
         due=flight::advance(due,now,period,missed);
         Report r{radio.linkStats,radio.rxBattery,radio.crcErrorCount,missed,peakLate,
-                 radio.nominalUs(),millis(),dropsCommands+dropsResponses,radio.moduleConnected,
+                 radio.nominalUs(),millis(),dropsCommands+dropsResponses+radio.commandQueueDropCount+radio.telemetryQueueDropCount,radio.moduleConnected,
                  radio.telemetryActive,radio.crsfShotLocked,guard.trip};
         xQueueOverwrite(reports,&r);
         int32_t wait=int32_t(due-micros());
         if(wait<60){++missed;due=micros()+period;wait=period;}
-        if(esp_timer_start_once(timerHandle,wait)!=ESP_OK)due=now+period; // never block with no wakeup
-        ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
+        if(esp_timer_start_once(timerHandle,wait)==ESP_OK)ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
+        else {due=micros()+period;vTaskDelay(1);}
         } // end normal-traffic branch
     }
 }
@@ -187,7 +192,7 @@ void benchCli() {
                 if(!strcmp(cmd,"status"))cliStatus();
                 else if(!strcmp(cmd,"log"))cliStatus();
                 else if(!strcmp(cmd,"model")&&n==2){
-                    bool ok=!lockState.armed && transmitter.switchProfile(uint8_t(arg));
+                    bool ok=!lockState.armed && arg>=0 && arg<MODEL_PROFILE_COUNT && transmitter.switchProfile(uint8_t(arg));
                     cliPrint(ok?"MODEL SET":"MODEL BUSY/INVALID");
                 }
                 else if(!strcmp(cmd,"save")){
@@ -195,7 +200,7 @@ void benchCli() {
                     cliPrint(ok?"SAVED":"SAVE BUSY/INVALID");
                 }
                 else if(!strcmp(cmd,"reset")&&n==2){
-                    bool ok=!lockState.armed;
+                    bool ok=!lockState.armed && arg>=0 && arg<MODEL_PROFILE_COUNT;
                     if(ok)transmitter.factoryResetProfile(uint8_t(arg));
                     cliPrint(ok?"RESET IN RAM":"BUSY/INVALID");
                 }
@@ -266,10 +271,15 @@ uint8_t stickNavigation(uint32_t now){
 }
 void controls(uint32_t now){
     auto &s=transmitter.globalSettings;
+    bool bridging=passthroughRequested;
     bool armDown=digitalRead(DIGITAL_PIN_SWITCH_ARM)==LOW;
     uint32_t boot=bootKey.poll(digitalRead(DIGITAL_PIN_BUTTON)==LOW,now);
     uint32_t mode=modeKey.poll(digitalRead(DIGITAL_PIN_SWITCH_AUX2)==LOW,now);
-    if(passthroughRequested && boot>=BTN_SHORT_PRESS && !bootKey.down)passthroughExit=true; // BOOT ends the raw bridge
+    if(bridging){
+        if(boot>=BTN_SHORT_PRESS)passthroughExit=true; // BOOT ends the raw bridge
+        lockState.reset();
+        return;
+    }
     bool idle=flight::demand(s,sticks)==0 && flight::demand(s,instant)==0;
     bool wasArmed=lockState.armed;
     bool eligible=calibrated && !calibrating && currentScreen==MAIN_PAGE &&
@@ -308,7 +318,7 @@ void render(uint32_t now){
     case MAIN_PAGE: {
         const char *flag=now-noticeAt<1800 && *notice ? notice : !calibrated?"CAL REQUIRED":
             !state.module?"NO MODULE":state.trip?"INPUT STALE":
-            !lockState.armed && flight::demand(transmitter.globalSettings,sticks)?"THR HIGH!":"";
+            !lockState.armed && flight::demand(transmitter.globalSettings,sticks)?"THR HIGH!":profileLoadError?"PROFILE ERR":"";
         drawHomeScreen(txV,mirror,lockState.armed,lowRate,reflex,flag,
                        lockState.armed?(now-armedAt)/1000:0,flight::demand(transmitter.globalSettings,sticks));
         break;}
@@ -317,7 +327,7 @@ void render(uint32_t now){
     case CHANNEL_MENU:drawMenuScreen(transmitter.handsetSettingsMenu);break;
     case ELRS_MENU:drawMenuScreen(elrs.txModule.params);break;
     case MODEL_FINDER:drawModelFinderScreen(state.link.uplinkRssi1,state.telemetry,flight::bound((state.link.uplinkRssi1+110)*100/70,0,100));break;
-    case DIAGNOSTICS:drawDiagnostics(state.nominal,state.peakLate,state.missed,state.errors,state.drops);break;
+    case DIAGNOSTICS:drawDiagnostics(state.nominal,state.peakLate,state.missed,state.errors,state.drops+mirror.commandQueueDropCount+mirror.telemetryQueueDropCount);break;
     default:display.clearBuffer();break;
     }
     // Hand the finished frame to the panel. If the previous flush is still on the
@@ -345,8 +355,8 @@ void setup(){
     calibrated=p.begin("nano_cal1",true) && p.getBytes("rec",&rec,sizeof rec)==sizeof rec && flight::verify(rec);
     p.end();
     if(calibrated)calibration=rec.cal;
+    profileLoadError=!transmitter.loadProfiles(); // also restores the last active model slot
     transmitter.loadGlobalSettings(true);
-    transmitter.loadProfiles(); // also restores the last active model slot
     lowRate=false;reflex=false; // profiles must never power up with stale switch state
     initDisplay();drawBootLogo();display.sendBuffer();
     framebuffer=xSemaphoreCreateBinary();
@@ -375,7 +385,7 @@ void loop(){
     xQueueOverwrite(outputs,&frame);
     if(!lockState.armed){
         crsfPacket pkt{};
-        if(xQueueReceive(responses,&pkt,0)==pdTRUE)mirror.telemetryQueue.push(pkt.data,pkt.length);
+        if(xQueueReceive(responses,&pkt,0)==pdTRUE && !mirror.telemetryQueue.push(pkt.data,pkt.length))++mirror.telemetryQueueDropCount;
         elrs.update(currentScreen==ELRS_MENU);
         if(mirror.commandQueue.pop(pkt)){if(xQueueSend(commands,&pkt,0)!=pdTRUE)dropsCommands=dropsCommands+1;}
     }

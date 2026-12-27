@@ -95,16 +95,18 @@ bool Handset::loadProfiles() {
     }
     ModelEnvelope env{};
     bool ok = true;
-    if (!configPrefs.begin(PROFILE_NS, true)) return false;
+    // Read-write open creates the namespace on a fresh device.
+    if (!configPrefs.begin(PROFILE_NS, false)) return false;
     for (uint8_t slot = 0; slot < MODEL_PROFILE_COUNT; slot++) {
         char key[8];
         snprintf(key, sizeof key, "prof%u", unsigned(slot));
+        if (!configPrefs.isKey(key)) continue;
         size_t got = configPrefs.getBytes(key, &env, sizeof env);
         if (got == sizeof env && verifyModelEnvelope(env)) {
             profileRam[slot] = env.rec;
             profileRam[slot].name[sizeof(profileRam[slot].name) - 1] = '\0';
             slotKnown[slot] = true;
-        } else if (got != 0) {
+        } else {
             ok = false; // present but wrong size or corrupt: report, keep defaults
         }
     }
