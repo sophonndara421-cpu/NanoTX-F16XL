@@ -345,8 +345,8 @@ void setup(){
     calibrated=p.begin("nano_cal1",true) && p.getBytes("rec",&rec,sizeof rec)==sizeof rec && flight::verify(rec);
     p.end();
     if(calibrated)calibration=rec.cal;
-    transmitter.loadGlobalSettings(true);
     transmitter.loadProfiles(); // also restores the last active model slot
+    transmitter.loadGlobalSettings(true);
     lowRate=false;reflex=false; // profiles must never power up with stale switch state
     initDisplay();drawBootLogo();display.sendBuffer();
     framebuffer=xSemaphoreCreateBinary();
