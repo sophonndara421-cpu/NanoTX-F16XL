@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+﻿// SPDX-License-Identifier: GPL-3.0-or-later
 #include "flight.h"
 #include "elrs.h"
 #include <fstream>
@@ -197,4 +197,41 @@ void profilesTest(){
     }
     puts("PASS profiles: slots, switching, factory reset, tamper/magic/version rejection, name safety");
 }
-int main(int argc,char**argv){assert(argc==2);protocol();controlsTest();profilesTest();replay(argv[1]);}
+void profileMenuStartupTest(){
+    Handset saved{};saved.loadProfiles();saved.loadGlobalSettings(true);
+    saved.globalSettings.channelMode=3;
+    saved.globalSettings.deadband=55;
+    saved.globalSettings.reverse[AIL]=true;
+    saved.globalSettings.subTrim[ELE]=-7;
+    assert(saved.storeProfile(1) && saved.switchProfile(1));
+
+    // Check the actual sketch initialization order as well as the resulting menu.
+    std::ifstream sketch("ESP32C3-TX.ino");assert(sketch.good());
+    std::string source((std::istreambuf_iterator<char>(sketch)),std::istreambuf_iterator<char>());
+    auto load=source.find("transmitter.loadProfiles();");
+    auto menu=source.find("transmitter.loadGlobalSettings(true);");
+    assert(load!=std::string::npos && menu!=std::string::npos && load<menu);
+
+    Handset restarted{};assert(restarted.loadProfiles());restarted.loadGlobalSettings(true);
+    auto &s=restarted.globalSettings;auto &m=restarted.handsetSettingsMenu;
+    assert(s.modelId==1 && s.channelMode==3 && s.deadband==55 && s.reverse[AIL] && s.subTrim[ELE]==-7);
+    for(auto entry: {std::pair<const char*,int>{"Model",s.modelId}, {"Stick Mode",s.channelMode},
+                     {"ADC Filter",s.adcFilter}, {"Deadband",s.deadband}, {"Elevon Mix",s.elevonMix},
+                     {"Elevon InvL",s.elevonInvL}, {"Elevon InvR",s.elevonInvR},
+                     {"Low Rate",s.lowRatePct}, {"Low Expo",s.lowRateExpo}, {"Launch Trim",s.launchReflexTrim},
+                     {"Roll Weight",s.rollWeight}, {"Pitch Weight",s.pitchWeight},
+                     {"Long Press",s.auxLongPress}, {"Volt Scale",s.voltageScale},
+                     {"Center Idle",s.throttleCentered},
+                     {"Ail Reverse",s.reverse[AIL]}, {"Ail Low",s.endpointLow[AIL]},
+                     {"Ail High",s.endpointHigh[AIL]}, {"Ail Trim",s.subTrim[AIL]}, {"Ail Expo",s.expo[AIL]},
+                     {"Ele Reverse",s.reverse[ELE]}, {"Ele Low",s.endpointLow[ELE]},
+                     {"Ele High",s.endpointHigh[ELE]}, {"Ele Trim",s.subTrim[ELE]}, {"Ele Expo",s.expo[ELE]},
+                     {"Thr Reverse",s.reverse[THR]}, {"Thr High",s.endpointHigh[THR]}, {"Thr Expo",s.expo[THR]},
+                     {"Yaw Reverse",s.reverse[RUD]}, {"Yaw Low",s.endpointLow[RUD]},
+                     {"Yaw High",s.endpointHigh[RUD]}, {"Yaw Trim",s.subTrim[RUD]}, {"Yaw Expo",s.expo[RUD]}}){
+        int idx=m.findParamByLabel(entry.first);
+        assert(idx>=0 && m[idx].currentVal==entry.second);
+    }
+    puts("PASS restored profile values match the startup settings menu");
+}
+int main(int argc,char**argv){assert(argc==2);protocol();controlsTest();profilesTest();profileMenuStartupTest();replay(argv[1]);}
