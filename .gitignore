@@ -1,0 +1,5 @@
+# PlatformIO build output and downloaded libraries
+.pio/
+
+# Temporary file PlatformIO generates from ESP32C3-TX.ino during a build
+*.ino.cpp
