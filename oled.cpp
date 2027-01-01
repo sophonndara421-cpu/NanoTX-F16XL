@@ -73,7 +73,17 @@ void copyFrameToPanel() {
 }
 
 void flushDisplay() {
-    displayPanel.sendBuffer();
+    const uint32_t now = millis();
+    if (!panelGate.probeDue(now)) return;
+    const bool ok = panelPresent();
+    if (panelGate.probe(ok, now)) {
+        // (Re)init clears the U8g2 buffer, so keep this frame across it.
+        uint8_t frame[72 * 40 / 8];
+        memcpy(frame, displayPanel.getBufferPtr(), sizeof frame);
+        panelInit();
+        memcpy(displayPanel.getBufferPtr(), frame, sizeof frame);
+    }
+    if (ok) displayPanel.sendBuffer();
 }
 
 void drawBootLogo() {

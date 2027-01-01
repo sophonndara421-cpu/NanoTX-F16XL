@@ -47,6 +47,7 @@ bool wdtSubscribed=false;
 volatile bool passthroughRequested=false; // set by USB CLI, consumed by radioTask
 volatile bool passthroughExit=false;      // set by BOOT press
 volatile uint32_t passthroughBaud=115200; // CLI-selected bridge baud
+volatile bool displayReady=false;         // set once by displayTask after panel init
 
 void wakeRadio(void*) { xTaskNotifyGive(radioHandle); }
 void radioTask(void*) {
@@ -101,6 +102,11 @@ void radioTask(void*) {
     }
 }
 void displayTask(void*) {
+    // Panel init runs here, not in setup(): a dead or stuck I2C bus must not delay
+    // the radio task or trip the loop watchdog during boot.
+    initDisplay();drawBootLogo();display.sendBuffer();
+    displayReady=true;               // loop() may draw into `display` from now on
+    xSemaphoreGive(framebuffer);
     for(;;){
         ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
         flushDisplay();  // sole physical flush after startup (panel U8g2 instance)
@@ -299,7 +305,7 @@ void controls(uint32_t now){
 }
 void render(uint32_t now){
     static uint32_t lastDraw=0;
-    if(now-lastDraw<100)return;
+    if(!displayReady || now-lastDraw<100)return;
     lastDraw=now;
     if(calibrating){
         uint32_t t=now-calStart;
@@ -348,12 +354,10 @@ void setup(){
     transmitter.loadGlobalSettings(true);
     transmitter.loadProfiles(); // also restores the last active model slot
     lowRate=false;reflex=false; // profiles must never power up with stale switch state
-    initDisplay();drawBootLogo();display.sendBuffer();
     framebuffer=xSemaphoreCreateBinary();
     outputs=xQueueCreate(1,sizeof(flight::Snapshot));reports=xQueueCreate(1,sizeof(Report));
     commands=xQueueCreate(8,sizeof(crsfPacket));responses=xQueueCreate(8,sizeof(crsfPacket));
     if(!outputs||!reports||!commands||!responses||!framebuffer)abort();
-    xSemaphoreGive(framebuffer);
     esp_timer_create_args_t args{};args.callback=wakeRadio;args.name="nanoTX";
     ESP_ERROR_CHECK(esp_timer_create(&args,&timerHandle));
     if(xTaskCreate(displayTask,"oled",4096,nullptr,1,&displayHandle)!=pdPASS)abort();

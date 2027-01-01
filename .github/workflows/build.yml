@@ -1,0 +1,21 @@
+name: build
+on: [push, pull_request]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ESP32C3-TX   # Arduino needs the folder to match the .ino name
+      - name: Host tests
+        run: bash ESP32C3-TX/tests/run.sh
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Compile for ESP32-C3
+        env:
+          ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@3.3.11
+          arduino-cli lib update-index
+          arduino-cli lib install U8g2@2.36.19
+          arduino-cli compile --warnings all --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc ESP32C3-TX
