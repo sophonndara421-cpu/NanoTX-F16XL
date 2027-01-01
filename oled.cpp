@@ -14,6 +14,7 @@
  */
 
 #include "oled.h"
+#include "panel.h"
 
 displayState currentScreen = MAIN_PAGE;
 menuMode menuState = MENU_BROWSE;
@@ -22,17 +23,39 @@ menuMode menuState = MENU_BROWSE;
 U8G2_SSD1306_72X40_ER_F_HW_I2C display(U8G2_R0, /* reset=*/ U8X8_PIN_NONE, /* clock=*/ 6, /* data=*/ 5);
 static U8G2_SSD1306_72X40_ER_F_HW_I2C displayPanel(U8G2_R0, /* reset=*/ U8X8_PIN_NONE, /* clock=*/ 6, /* data=*/ 5);
 
-void initDisplay() {
-    // Force I2C initialization to use the board's dedicated hardware pins (SDA=5, SCL=6)
-    Wire.begin(5, 6);
-    // Start U8g2
-    display.begin();
-    display.setContrast(255);
-    display.setBusClock(400000); // 400kHz fast I2C mode
-    // Second instance owns the I2C flush. Initialise it once here; it shares the bus.
+// Panel lifecycle gate: probe (one silent I2C address test) before any U8g2
+// traffic; skip everything while the panel is dead; re-probe on a slow cadence
+// so a revived or hot-plugged panel comes back. Never called from the control
+// path — sticks, arming and CRSF touch no I2C.
+static PanelGate panelGate;
+
+// One silent address probe at PANEL_I2C_ADDR. Wire already has a bounded
+// timeout, so this cannot hang; true only on an ACK.
+static bool panelPresent() {
+    Wire.beginTransmission(PANEL_I2C_ADDR);
+    return Wire.endTransmission() == 0;
+}
+
+// Full (re)initialisation of the panel-side U8g2 instance. Safe to call again
+// on revival: this core's begin() re-issues CAD_INIT without touching Wire.begin.
+static void panelInit() {
     displayPanel.begin();
     displayPanel.setContrast(255);
     displayPanel.setBusClock(400000);
+}
+
+void initDisplay() {
+    // Force I2C initialization to use the board's dedicated hardware pins (SDA=5, SCL=6)
+    Wire.begin(5, 6);
+    // Render-side instance draws to RAM only; its begin() issues CAD_INIT over
+    // I2C, which fails fast against the bounded timeout if the panel is absent.
+    display.begin();
+    display.setContrast(255);
+    display.setBusClock(400000); // 400kHz fast I2C mode
+    // Panel-side instance owns the I2C flush. Initialise it only if the panel
+    // ACKs; a dead panel stays ungated and is re-probed by the display task.
+    if (panelPresent())
+        panelInit();
 }
 
 uint16_t displayFrameBytes() {

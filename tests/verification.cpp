@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "flight.h"
+#include "panel.h"
 #include "elrs.h"
 #include <fstream>
 #include <sstream>
@@ -197,4 +198,64 @@ void profilesTest(){
     }
     puts("PASS profiles: slots, switching, factory reset, tamper/magic/version rejection, name safety");
 }
-int main(int argc,char**argv){assert(argc==2);protocol();controlsTest();profilesTest();replay(argv[1]);}
+void panelGateTest(){
+    // The gate must guarantee: no flush while offline, a re-probe cadence that
+    // is not a flush storm, and exactly one re-init on revival. Verified with
+    // the real caller model: every 100 ms tick, probe only when due, flush
+    // only when the probe that just ran succeeded.
+    PanelGate g;
+    bool alive=false; uint32_t probes=0, inits=0, flushes=0;
+    auto tick=[&](uint32_t now){
+        if(!g.probeDue(now))return;
+        ++probes;
+        bool need=g.probe(alive,now);
+        if(alive && need)++inits;
+        if(alive)++flushes;
+    };
+    // Dead panel from boot, ticks 0..29900: probes at 0,5,10,15,20,25 s only.
+    // No flush, no init ever.
+    for(uint32_t t=0;t<30000;t+=100)tick(t);
+    assert(probes==6 && inits==0 && flushes==0 && !g.online);
+    // Panel revives at t=30000 (exactly due): init#1, then a probe+flush on
+    // every tick while alive (t=30000..30900 -> 10 flushes).
+    alive=true;
+    for(uint32_t t=30000;t<31000;t+=100)tick(t);
+    assert(probes==16 && inits==1 && flushes==10 && g.online);
+    // Panel dies at t=31000: failures 1..3 on consecutive ticks, offline on
+    // the third, no flush while failing, next probe at t=36200.
+    alive=false;
+    for(uint32_t t=31000;t<31300;t+=100)tick(t);
+    assert(probes==19 && flushes==10 && !g.online);
+    for(uint32_t t=31300;t<36200;t+=100)tick(t);          // silence: no probes
+    assert(probes==19);
+    // Slow cadence while dead: one re-probe per 5 s (t=36200, 41200).
+    for(uint32_t t=36200;t<41200;t+=100)tick(t);
+    assert(probes==20 && !g.online && flushes==10);
+    // Revival re-inits exactly once and resumes flushing.
+    alive=true;
+    for(uint32_t t=41200;t<42200;t+=100)tick(t);
+    assert(inits==2 && flushes==20 && g.online);
+    // A single transient failure must not drop an online panel: the flush
+    // skips that tick only, the next tick probes and flushes again.
+    alive=false;tick(42200);
+    assert(g.online && flushes==20);                      // failure 1 of 3, no flush
+    alive=true;
+    tick(42300);
+    assert(g.online && flushes==21);
+    // Time wrap: uint32 wraparound must not wedge the re-probe cadence. Drive
+    // offline with three failures near 0xffffffff, then confirm the due time
+    // carries past zero and becomes due exactly when scheduled.
+    alive=false;
+    assert(!g.probe(false,0xffffff00) && !g.probe(false,0xffffff01) &&
+           !g.probe(false,0xffffff02) && !g.online);
+    uint32_t wrapped=g.nextProbe;
+    assert(wrapped==0xffffff02+PanelGate::REPROBE_MS);    // carries past zero: 4746
+    assert(!g.probeDue(4745) && g.probeDue(4746));
+    // FAIL_LIMIT is exact: recovery is online the moment a probe passes again.
+    PanelGate h;
+    for(int i=0;i<PanelGate::FAIL_LIMIT;i++)h.probe(false,10);
+    assert(!h.online);
+    assert(h.probe(true,9999) && h.online);
+    puts("PASS panel gate: caller-loop cadence, fail limit, revival re-init, wrap");
+}
+int main(int argc,char**argv){assert(argc==2);protocol();controlsTest();profilesTest();panelGateTest();replay(argv[1]);}
